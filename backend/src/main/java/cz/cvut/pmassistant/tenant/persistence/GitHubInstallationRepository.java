@@ -1,5 +1,6 @@
 package cz.cvut.pmassistant.tenant.persistence;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.repository.Repository;
@@ -8,4 +9,8 @@ import org.springframework.data.repository.Repository;
 public interface GitHubInstallationRepository extends Repository<GitHubInstallation, UUID> {
 
 	GitHubInstallation save(GitHubInstallation installation);
+
+	Optional<GitHubInstallation> findById(UUID id);
+
+	Optional<GitHubInstallation> findByGithubInstallationId(long githubInstallationId);
 }
