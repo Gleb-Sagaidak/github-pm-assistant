@@ -1,9 +1,12 @@
 package cz.cvut.pmassistant.config;
 
+import java.time.Duration;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -37,7 +40,17 @@ public record AppProperties(
             @Required String model) {
     }
 
-    /** Defaults that a workspace can override later. */
-    public record Defaults(@Positive long dailyTokenQuota) {
+    /**
+     * Limits that apply to every workspace.
+     *
+     * @param dailyTokenQuota   most tokens the runs of one workspace may use within 24 hours
+     * @param maxConcurrentRuns most runs of one workspace that may be in progress at once
+     * @param staleRunAfter     a run still marked as running after this long is taken for dead (the process
+     *                          crashed) and no longer counts against the limit above
+     */
+    public record Defaults(
+            @Positive long dailyTokenQuota,
+            @DefaultValue("2") @Positive int maxConcurrentRuns,
+            @DefaultValue("15m") @NotNull Duration staleRunAfter) {
     }
 }

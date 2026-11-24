@@ -7,5 +7,8 @@ public enum AuditEventType {
 	WORKSPACE_CREATED,
 
 	/** A team lead confirmed which role each label of a repository has. */
-	LABELS_CONFIRMED
+	LABELS_CONFIRMED,
+
+	/** An agent run was refused: quota used up, too many runs, or the installation is gone. */
+	RUN_REJECTED
 }

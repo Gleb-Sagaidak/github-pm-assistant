@@ -55,8 +55,10 @@ app:
     base-url: ${LLM_BASE_URL:https://api.openai.com/v1}   # any OpenAI-compatible server, e.g. http://localhost:11434/v1
     api-key: ${LLM_API_KEY:}                              # empty for servers that need none
     model: ${LLM_MODEL}
-  defaults:                                       # can be overridden per workspace
+  defaults:                                       # limits of every workspace (the LLM key is shared)
     daily-token-quota: 500000
+    max-concurrent-runs: 2
+    stale-run-after: 15m                          # a run still RUNNING after this long is taken for dead
 
 management:
   endpoints:

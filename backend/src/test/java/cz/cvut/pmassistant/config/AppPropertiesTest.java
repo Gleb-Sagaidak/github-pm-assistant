@@ -39,6 +39,8 @@ class AppPropertiesTest {
 			assertThat(props.github().appSlug()).isEqualTo("my-app");
 			assertThat(props.github().webhookSecret()).isNull();
 			assertThat(props.defaults().dailyTokenQuota()).isEqualTo(500000);
+			assertThat(props.defaults().maxConcurrentRuns()).as("default").isEqualTo(2);
+			assertThat(props.defaults().staleRunAfter()).as("default").isEqualTo(java.time.Duration.ofMinutes(15));
 			assertThat(props.llm().apiKey()).as("the key is optional").isNull();
 		});
 	}
