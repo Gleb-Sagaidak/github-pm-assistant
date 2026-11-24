@@ -1,0 +1,11 @@
+package cz.cvut.pmassistant.audit;
+
+/** What kind of thing an audit event records. Stage 4 adds the proposal and execution events. */
+public enum AuditEventType {
+
+	/** A team lead created a workspace. */
+	WORKSPACE_CREATED,
+
+	/** A team lead confirmed which role each label of a repository has. */
+	LABELS_CONFIRMED
+}
