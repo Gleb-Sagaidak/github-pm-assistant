@@ -1,0 +1,31 @@
+# Roles of the labels of the dev repository, applied by the dev bootstrap (profile dev only).
+# Edit it to match the labels of your test repository. Labels that are not listed keep no role. A role that a
+# person has set through the API is never overwritten; roles from this file are marked DEV_SEED.
+#
+# role:       CATEGORY, PRIORITY, TOPIC or IGNORE
+# rank:       required for PRIORITY, 1 is the most urgent
+# definition: optional; for CATEGORY and PRIORITY it defaults to the description of the label on GitHub
+labels:
+  bug:
+    role: CATEGORY
+  feature:
+    role: CATEGORY
+  question:
+    role: CATEGORY
+  "priority: high":
+    role: PRIORITY
+    rank: 1
+  "priority: medium":
+    role: PRIORITY
+    rank: 2
+  "priority: low":
+    role: PRIORITY
+    rank: 3
+  "area: backend":
+    role: TOPIC
+  "area: frontend":
+    role: TOPIC
+  duplicate:
+    role: IGNORE
+  wontfix:
+    role: IGNORE

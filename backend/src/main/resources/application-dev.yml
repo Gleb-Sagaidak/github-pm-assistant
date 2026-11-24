@@ -4,3 +4,13 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:${DB_PORT:5432}/pmassistant}
     username: ${DB_USER:pmassistant}
     password: ${DB_PASSWORD:pmassistant}
+
+# A workspace for the test repository at startup, so the onboarding need not be repeated after a database reset
+# (see DevBootstrap). Leave the DEV_* values empty to switch it off.
+app:
+  dev:
+    user-github-id: ${DEV_USER_GITHUB_ID:}
+    user-login: ${DEV_USER_LOGIN:}
+    installation-id: ${DEV_INSTALLATION_ID:}
+    repo: ${DEV_REPO:}
+    label-roles-file: ${DEV_LABEL_ROLES_FILE:dev-label-roles.yaml}
