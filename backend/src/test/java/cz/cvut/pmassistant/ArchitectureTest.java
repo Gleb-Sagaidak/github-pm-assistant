@@ -7,6 +7,9 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
+import org.springframework.data.repository.CrudRepository;
+import org.springframework.data.repository.PagingAndSortingRepository;
+
 /**
  * The structural rules the design depends on: the domain does not know the LLM provider (NFR5), nothing but the
  * executor may write to GitHub (NFR1), and the layers do not reach into each other.
@@ -33,6 +36,20 @@ class ArchitectureTest {
 				.should().dependOnClassesThat().haveFullyQualifiedName("cz.cvut.pmassistant.github.GitHubWriter")
 				.allowEmptyShould(true);
 	}
+
+	/**
+	 * Repositories extend the bare {@code Repository}, never {@code CrudRepository} or anything built on it
+	 * ({@code JpaRepository} included): those offer {@code findById}, {@code findAll} and {@code deleteAll} without
+	 * a workspace, which would let one team lead's data be reached by another's id.
+	 */
+	static ArchRule noRepositoryOffersLookupsWithoutAWorkspace() {
+		return noClasses().should().beAssignableTo(CrudRepository.class)
+				.orShould().beAssignableTo(PagingAndSortingRepository.class)
+				.allowEmptyShould(true);
+	}
+
+	@ArchTest
+	static final ArchRule repositoriesHaveNoLookupWithoutAWorkspace = noRepositoryOffersLookupsWithoutAWorkspace();
 
 	@ArchTest
 	static final ArchRule agentsDoNotKnowAnyLlmProviderSdk = noDependencyOn(LLM_PROVIDER_SDKS);

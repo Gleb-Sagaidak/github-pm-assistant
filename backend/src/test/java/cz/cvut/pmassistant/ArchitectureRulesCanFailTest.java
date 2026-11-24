@@ -44,6 +44,14 @@ class ArchitectureRulesCanFailTest {
 	}
 
 	@Test
+	void theRepositoryRuleCatchesARepositoryThatOffersLookupsByIdAlone() {
+		EvaluationResult result = ArchitectureTest.noRepositoryOffersLookupsWithoutAWorkspace().evaluate(fixture());
+
+		assertThat(result.hasViolation()).isTrue();
+		assertThat(result.getFailureReport().getDetails()).anyMatch(line -> line.contains("OpensEverything"));
+	}
+
+	@Test
 	void theProviderListCoversTheCommonSdks() {
 		assertThat(ArchitectureTest.LLM_PROVIDER_SDKS).contains("com.anthropic..", "com.openai..",
 				"com.google.genai..", "dev.langchain4j..", "org.springframework.ai..");
