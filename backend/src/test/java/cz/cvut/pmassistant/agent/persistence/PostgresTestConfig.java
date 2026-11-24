@@ -12,9 +12,9 @@ import org.testcontainers.utility.DockerImageName;
 
 /** A real Postgres for the storage tests, so the Flyway migration and the JSON columns are exercised for real. */
 @TestConfiguration(proxyBeanMethods = false)
-class PostgresTestConfig {
+public class PostgresTestConfig {
 
-	static final Instant NOW = Instant.parse("2026-11-24T10:00:00Z");
+	public static final Instant NOW = Instant.parse("2026-11-24T10:00:00Z");
 
 	@Bean
 	@ServiceConnection

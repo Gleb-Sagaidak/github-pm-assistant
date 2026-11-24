@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -41,6 +42,7 @@ import cz.cvut.pmassistant.llm.model.LlmResponse;
 import cz.cvut.pmassistant.llm.model.ToolSpec;
 import cz.cvut.pmassistant.llm.model.Usage;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
+import cz.cvut.pmassistant.tenant.persistence.TenantFixtures;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -70,10 +72,17 @@ class AgentRunPersistenceTest {
 	@Autowired
 	PlatformTransactionManager transactionManager;
 
+	@BeforeEach
+	void createWorkspaces() {
+		TenantFixtures.workspace(jdbc, WORKSPACE);
+		TenantFixtures.workspace(jdbc, OTHER_WORKSPACE);
+	}
+
 	@AfterEach
 	void cleanTables() {
 		jdbc.execute("delete from agent_step");
 		jdbc.execute("delete from agent_run");
+		TenantFixtures.clean(jdbc);
 	}
 
 	private static JsonNode json(String text) {
