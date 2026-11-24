@@ -57,6 +57,21 @@ public class WorkspaceRepo {
 		return entity;
 	}
 
+	/** The labels were just loaded from GitHub. */
+	public void markLabelsSynced(Instant now) {
+		this.labelsSyncedAt = now;
+	}
+
+	/** The team lead confirmed the roles of the labels: agents may now work on this repository. */
+	public void confirmLabels(Instant now) {
+		this.labelsConfirmedAt = now;
+	}
+
+	/** The roles of the labels were changed, so the team lead has to confirm them again. */
+	public void withdrawLabelConfirmation() {
+		this.labelsConfirmedAt = null;
+	}
+
 	public RepoRef toRepoRef() {
 		return new RepoRef(githubRepoId, owner, name);
 	}
