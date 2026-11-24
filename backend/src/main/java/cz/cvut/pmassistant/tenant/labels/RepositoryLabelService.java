@@ -1,0 +1,200 @@
+package cz.cvut.pmassistant.tenant.labels;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import cz.cvut.pmassistant.audit.AuditEvent;
+import cz.cvut.pmassistant.audit.AuditEventType;
+import cz.cvut.pmassistant.audit.AuditLog;
+import cz.cvut.pmassistant.tenant.CurrentUser;
+import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
+import cz.cvut.pmassistant.tenant.WorkspaceRef;
+import cz.cvut.pmassistant.tenant.persistence.WorkspaceRepo;
+import cz.cvut.pmassistant.tenant.persistence.WorkspaceRepoRepository;
+
+/**
+ * The roles that the team lead gives to the labels of a repository, and their confirmation. Agents use only
+ * labels with a role from a confirmed set, so every change of roles has to be confirmed again.
+ */
+@Service
+public class RepositoryLabelService {
+
+	/** One label as the screens show it. {@code removed}: GitHub no longer has it. */
+	public record LabelView(UUID id, long githubLabelId, String name, String color, String description,
+			LabelRole role, RoleSource roleSource, String definition, Integer priorityRank, boolean removed) {
+	}
+
+	/** The labels of one repository with the state of their confirmation. */
+	public record RepositoryLabels(UUID repositoryId, String repository, boolean confirmed, Instant labelsSyncedAt,
+			List<LabelView> labels) {
+	}
+
+	/**
+	 * One role to set.
+	 *
+	 * @param labelId      our id of the label ({@link LabelView#id()})
+	 * @param definition   what the label means; for categories and priorities it defaults to the description on GitHub
+	 * @param priorityRank 1 is the most urgent; required for {@link LabelRole#PRIORITY} and not allowed otherwise
+	 */
+	public record RoleAssignment(UUID labelId, LabelRole role, String definition, Integer priorityRank) {
+	}
+
+	private final WorkspaceRepoRepository repos;
+	private final RepositoryLabelRepository labels;
+	private final AuditLog audit;
+	private final Clock clock;
+
+	RepositoryLabelService(WorkspaceRepoRepository repos, RepositoryLabelRepository labels, AuditLog audit,
+			Clock clock) {
+		this.repos = repos;
+		this.labels = labels;
+		this.audit = audit;
+		this.clock = clock;
+	}
+
+	/**
+	 * @throws RepositoryNotFoundException if the repository is not connected to this workspace
+	 */
+	@Transactional(readOnly = true)
+	public RepositoryLabels list(WorkspaceRef workspace, UUID repositoryId) {
+		WorkspaceRepo repo = find(workspace, repositoryId);
+		return view(repo, labels.findByWorkspaceRepositoryId(repo.getId()));
+	}
+
+	/**
+	 * Sets the roles in the request and leaves the other labels as they are. It is all or nothing: if any entry is
+	 * invalid, nothing is changed. A change withdraws the confirmation.
+	 *
+	 * @throws RepositoryNotFoundException if the repository is not connected to this workspace
+	 * @throws LabelRolesInvalidException  if an entry cannot be applied
+	 */
+	@Transactional
+	public RepositoryLabels assign(WorkspaceRef workspace, UUID repositoryId, List<RoleAssignment> assignments) {
+		WorkspaceRepo repo = find(workspace, repositoryId);
+		List<RepositoryLabel> all = labels.findByWorkspaceRepositoryId(repo.getId());
+		Map<UUID, RepositoryLabel> byId = all.stream()
+				.collect(Collectors.toMap(RepositoryLabel::getId, Function.identity()));
+		validate(assignments, byId, all);
+
+		for (RoleAssignment assignment : assignments) {
+			RepositoryLabel label = byId.get(assignment.labelId());
+			label.assign(assignment.role(), RoleSource.USER, definitionOf(assignment, label),
+					assignment.role() == LabelRole.PRIORITY ? assignment.priorityRank() : null);
+			labels.save(label);
+		}
+		if (!assignments.isEmpty()) {
+			repo.withdrawLabelConfirmation();
+			repos.save(repo);
+		}
+		return view(repo, all);
+	}
+
+	/**
+	 * Confirms the roles as they are now. Labels without a role are fine: agents treat them like ignored ones.
+	 *
+	 * @throws RepositoryNotFoundException if the repository is not connected to this workspace
+	 */
+	@Transactional
+	public RepositoryLabels confirm(WorkspaceRef workspace, UUID repositoryId, CurrentUser user) {
+		WorkspaceRepo repo = find(workspace, repositoryId);
+		List<RepositoryLabel> all = labels.findByWorkspaceRepositoryId(repo.getId());
+		repo.confirmLabels(clock.instant());
+		repos.save(repo);
+
+		Map<LabelRole, Integer> perRole = new EnumMap<>(LabelRole.class);
+		all.stream().filter(label -> !label.isRemoved() && label.getRole() != null)
+				.forEach(label -> perRole.merge(label.getRole(), 1, Integer::sum));
+		Map<String, Object> payload = new HashMap<>();
+		payload.put("repository", repo.toRepoRef().fullName());
+		payload.put("githubRepoId", repo.getGithubRepoId());
+		payload.put("labelsPerRole", perRole.entrySet().stream()
+				.collect(Collectors.toMap(entry -> entry.getKey().name(), Map.Entry::getValue)));
+		audit.record(AuditEvent.of(AuditEventType.LABELS_CONFIRMED, workspace.workspaceId(), user.login(), payload));
+		return view(repo, all);
+	}
+
+	private static void validate(List<RoleAssignment> assignments, Map<UUID, RepositoryLabel> byId,
+			List<RepositoryLabel> all) {
+		Set<UUID> seen = new HashSet<>();
+		Map<UUID, Integer> ranks = new HashMap<>();
+		for (RepositoryLabel label : all) {
+			if (label.getRole() == LabelRole.PRIORITY && !label.isRemoved()) {
+				ranks.put(label.getId(), label.getPriorityRank());
+			}
+		}
+		for (RoleAssignment assignment : assignments) {
+			RepositoryLabel label = byId.get(assignment.labelId());
+			if (label == null) {
+				throw new LabelRolesInvalidException(
+						"Label " + assignment.labelId() + " does not belong to this repository");
+			}
+			if (!seen.add(assignment.labelId())) {
+				throw new LabelRolesInvalidException("Label " + label.getName() + " is given twice");
+			}
+			if (label.isRemoved()) {
+				throw new LabelRolesInvalidException("Label " + label.getName() + " no longer exists on GitHub");
+			}
+			if (assignment.role() == null) {
+				throw new LabelRolesInvalidException("Label " + label.getName() + " has no role");
+			}
+			if (assignment.role() == LabelRole.PRIORITY) {
+				if (assignment.priorityRank() == null || assignment.priorityRank() <= 0) {
+					throw new LabelRolesInvalidException(
+							"Priority label " + label.getName() + " needs a rank of 1 or more");
+				}
+				ranks.put(label.getId(), assignment.priorityRank());
+			}
+			else {
+				if (assignment.priorityRank() != null) {
+					throw new LabelRolesInvalidException("Only a priority label has a rank: " + label.getName());
+				}
+				ranks.remove(label.getId());
+			}
+		}
+		Set<Integer> used = new HashSet<>();
+		for (Integer rank : ranks.values()) {
+			if (!used.add(rank)) {
+				throw new LabelRolesInvalidException("Priority rank " + rank + " is used by more than one label");
+			}
+		}
+	}
+
+	private static String definitionOf(RoleAssignment assignment, RepositoryLabel label) {
+		if (assignment.definition() != null && !assignment.definition().isBlank()) {
+			return assignment.definition().strip();
+		}
+		boolean needsDefinition = assignment.role() == LabelRole.CATEGORY || assignment.role() == LabelRole.PRIORITY;
+		return needsDefinition ? label.getDescription() : null;
+	}
+
+	private WorkspaceRepo find(WorkspaceRef workspace, UUID repositoryId) {
+		return repos.findByWorkspaceId(workspace.workspaceId()).stream()
+				.filter(candidate -> candidate.getId().equals(repositoryId)).findFirst()
+				.orElseThrow(() -> new RepositoryNotFoundException(repositoryId));
+	}
+
+	private static RepositoryLabels view(WorkspaceRepo repo, List<RepositoryLabel> all) {
+		List<LabelView> views = all.stream()
+				.sorted(Comparator.comparing(RepositoryLabel::isRemoved)
+						.thenComparing(label -> label.getName().toLowerCase()))
+				.map(label -> new LabelView(label.getId(), label.getGithubLabelId(), label.getName(),
+						label.getColor(), label.getDescription(), label.getRole(), label.getRoleSource(),
+						label.getDefinition(), label.getPriorityRank(), label.isRemoved()))
+				.toList();
+		return new RepositoryLabels(repo.getId(), repo.toRepoRef().fullName(), repo.getLabelsConfirmedAt() != null,
+				repo.getLabelsSyncedAt(), views);
+	}
+}
