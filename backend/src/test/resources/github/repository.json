@@ -1,0 +1,11 @@
+{
+  "id": 4242,
+  "node_id": "R_kgDOAAAQ0g",
+  "name": "pm-assistant",
+  "full_name": "cvut-team/pm-assistant",
+  "private": false,
+  "owner": { "login": "cvut-team", "id": 777, "avatar_url": "https://avatars.githubusercontent.com/u/777?v=4", "type": "Organization" },
+  "html_url": "https://github.com/cvut-team/pm-assistant",
+  "default_branch": "main",
+  "has_issues": true
+}

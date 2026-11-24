@@ -13,6 +13,7 @@ import cz.cvut.pmassistant.github.model.IssueLink;
 import cz.cvut.pmassistant.github.model.IssueStateFilter;
 import cz.cvut.pmassistant.github.model.Label;
 import cz.cvut.pmassistant.github.model.RepoRef;
+import cz.cvut.pmassistant.github.model.Repository;
 import cz.cvut.pmassistant.github.model.TimelineEvent;
 import cz.cvut.pmassistant.github.model.User;
 
@@ -29,6 +30,11 @@ public class RestGitHubReader implements GitHubReader {
 
 	public RestGitHubReader(GitHubHttp http) {
 		this.http = http;
+	}
+
+	@Override
+	public Repository getRepository(String owner, String name) {
+		return http.get(repoPath(owner, name), Repository.class);
 	}
 
 	@Override
@@ -91,9 +97,13 @@ public class RestGitHubReader implements GitHubReader {
 	}
 
 	private static String repoPath(RepoRef repo) {
-		if (!SAFE_NAME.matcher(repo.owner()).matches() || !SAFE_NAME.matcher(repo.name()).matches()) {
-			throw new IllegalArgumentException("Unsafe repository name: " + repo.owner() + "/" + repo.name());
+		return repoPath(repo.owner(), repo.name());
+	}
+
+	private static String repoPath(String owner, String name) {
+		if (!SAFE_NAME.matcher(owner).matches() || !SAFE_NAME.matcher(name).matches()) {
+			throw new IllegalArgumentException("Unsafe repository name: " + owner + "/" + name);
 		}
-		return "/repos/" + repo.owner() + "/" + repo.name();
+		return "/repos/" + owner + "/" + name;
 	}
 }

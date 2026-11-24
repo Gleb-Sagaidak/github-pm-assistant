@@ -10,6 +10,7 @@ import cz.cvut.pmassistant.github.model.IssueLink;
 import cz.cvut.pmassistant.github.model.IssueStateFilter;
 import cz.cvut.pmassistant.github.model.Label;
 import cz.cvut.pmassistant.github.model.RepoRef;
+import cz.cvut.pmassistant.github.model.Repository;
 import cz.cvut.pmassistant.github.model.TimelineEvent;
 import cz.cvut.pmassistant.github.model.User;
 
@@ -28,6 +29,12 @@ public class CachingGitHubReader implements GitHubReader {
 	public CachingGitHubReader(GitHubReader delegate, RunScopedCache cache) {
 		this.delegate = delegate;
 		this.cache = cache;
+	}
+
+	@Override
+	public Repository getRepository(String owner, String name) {
+		return cache.get(List.of("getRepository", owner.toLowerCase(), name.toLowerCase()),
+				() -> delegate.getRepository(owner, name));
 	}
 
 	@Override
