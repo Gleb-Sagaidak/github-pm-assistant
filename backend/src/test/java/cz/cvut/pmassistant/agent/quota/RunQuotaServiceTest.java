@@ -45,7 +45,9 @@ class RunQuotaServiceTest {
 			return new AppProperties(
 					new AppProperties.Github("1", "slug", "key.pem", "cid", "secret", null, "2026-03-10"),
 					new AppProperties.Llm("http://localhost:11434/v1", null, "model"),
-					new AppProperties.Defaults(1000, 2, Duration.ofMinutes(15)));
+					new AppProperties.Defaults(1000, 2, Duration.ofMinutes(15)),
+					new AppProperties.Triage(new AppProperties.Limits(10, Duration.ofSeconds(90), 60_000,
+							Duration.ofSeconds(30), 4096)));
 		}
 	}
 

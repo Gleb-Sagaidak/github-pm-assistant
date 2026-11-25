@@ -59,6 +59,13 @@ app:
     daily-token-quota: 500000
     max-concurrent-runs: 2
     stale-run-after: 15m                          # a run still RUNNING after this long is taken for dead
+  triage:
+    limits:                                       # hard limits of one triage run; it fails when one is reached
+      max-steps: 10
+      max-duration: 90s                           # raise it for slow local models
+      max-total-tokens: 60000
+      tool-timeout: 30s
+      max-output-tokens: 4096
 
 management:
   endpoints:

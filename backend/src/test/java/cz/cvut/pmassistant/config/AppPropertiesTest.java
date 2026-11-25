@@ -9,6 +9,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
+import cz.cvut.pmassistant.agent.RunLimits;
+
 /** The application must not start without required values (secrets come from the environment only). */
 class AppPropertiesTest {
 
@@ -43,6 +45,33 @@ class AppPropertiesTest {
 			assertThat(props.defaults().staleRunAfter()).as("default").isEqualTo(java.time.Duration.ofMinutes(15));
 			assertThat(props.llm().apiKey()).as("the key is optional").isNull();
 		});
+	}
+
+	@Test
+	void triageLimitsHaveDefaultsAndCanBeOverridden() {
+		runner.withPropertyValues(ALL_REQUIRED).run(ctx -> {
+			assertThat(ctx).hasNotFailed();
+			RunLimits limits = ctx.getBean(AppProperties.class).triage().limits().toRunLimits();
+			assertThat(limits.maxSteps()).isEqualTo(10);
+			assertThat(limits.maxDuration()).isEqualTo(java.time.Duration.ofSeconds(90));
+			assertThat(limits.maxTotalTokens()).isEqualTo(60_000);
+		});
+		runner.withPropertyValues(ALL_REQUIRED)
+				.withPropertyValues("app.triage.limits.max-steps=4", "app.triage.limits.max-duration=5m")
+				.run(ctx -> {
+					RunLimits limits = ctx.getBean(AppProperties.class).triage().limits().toRunLimits();
+					assertThat(limits.maxSteps()).isEqualTo(4);
+					assertThat(limits.maxDuration()).isEqualTo(java.time.Duration.ofMinutes(5));
+					assertThat(limits.maxTotalTokens()).as("not overridden").isEqualTo(60_000);
+				});
+	}
+
+	@Test
+	void failsWithNonPositiveTriageLimits() {
+		runner.withPropertyValues(ALL_REQUIRED).withPropertyValues("app.triage.limits.max-steps=0")
+				.run(ctx -> assertThat(ctx).hasFailed());
+		runner.withPropertyValues(ALL_REQUIRED).withPropertyValues("app.triage.limits.max-total-tokens=-1")
+				.run(ctx -> assertThat(ctx).hasFailed());
 	}
 
 	@Test

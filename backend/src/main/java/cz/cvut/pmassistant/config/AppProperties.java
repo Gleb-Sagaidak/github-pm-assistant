@@ -2,6 +2,8 @@ package cz.cvut.pmassistant.config;
 
 import java.time.Duration;
 
+import cz.cvut.pmassistant.agent.RunLimits;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -18,7 +20,8 @@ import org.springframework.validation.annotation.Validated;
 public record AppProperties(
         @Valid @NotNull Github github,
         @Valid @NotNull Llm llm,
-        @Valid @NotNull Defaults defaults) {
+        @Valid @NotNull Defaults defaults,
+        @Valid @DefaultValue @NotNull Triage triage) {
 
     public record Github(
             @Required String appId,
@@ -52,5 +55,33 @@ public record AppProperties(
             @Positive long dailyTokenQuota,
             @DefaultValue("2") @Positive int maxConcurrentRuns,
             @DefaultValue("15m") @NotNull Duration staleRunAfter) {
+    }
+
+    /**
+     * Settings of the triage agent. There are no categories or priorities here: the agent takes them from the
+     * labels of the repository it works on.
+     */
+    public record Triage(@Valid @DefaultValue @NotNull Limits limits) {
+    }
+
+    /**
+     * The hard limits of one run (NFR8); a run that reaches one of them fails.
+     *
+     * @param maxSteps        most model calls
+     * @param maxDuration     most wall-clock time for the whole run (local models may need more than the default)
+     * @param maxTotalTokens  most input plus output tokens over the whole run
+     * @param toolTimeout     most time for one tool call
+     * @param maxOutputTokens most tokens the model may write in one answer
+     */
+    public record Limits(
+            @DefaultValue("10") @Positive int maxSteps,
+            @DefaultValue("90s") @NotNull Duration maxDuration,
+            @DefaultValue("60000") @Positive long maxTotalTokens,
+            @DefaultValue("30s") @NotNull Duration toolTimeout,
+            @DefaultValue("4096") @Positive int maxOutputTokens) {
+
+        public RunLimits toRunLimits() {
+            return new RunLimits(maxSteps, maxDuration, maxTotalTokens, toolTimeout, maxOutputTokens);
+        }
     }
 }
