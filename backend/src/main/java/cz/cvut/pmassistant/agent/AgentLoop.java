@@ -191,20 +191,24 @@ public class AgentLoop {
 		}
 
 		/**
-		 * The terminal call ends the run if its arguments match the schema. If not, the model is told what is
-		 * wrong and gets one more chance (the first line of the NFR7 defence); a second invalid answer fails
-		 * the run.
+		 * The terminal call ends the run if its arguments match the schema and the agent's own check accepts them.
+		 * If not, the model is told what is wrong and gets one more chance (the two lines of the NFR7 defence); a
+		 * second answer that is not acceptable, whichever line stops it, fails the run.
 		 */
 		private Optional<AgentRunResult> handleFinalAnswer(ContentPart.ToolCall call,
 				List<ContentPart.ToolResult> results) {
 			List<String> problems = finalAnswerValidator.validate(call.arguments());
+			String complaint = "The arguments of " + call.name() + " do not match its schema: ";
 			if (problems.isEmpty()) {
-				return Optional.of(new AgentRunResult.Completed(call.arguments()));
+				problems = agent.finalAnswerCheck().problems(call.arguments(), context);
+				if (problems.isEmpty()) {
+					return Optional.of(new AgentRunResult.Completed(call.arguments()));
+				}
+				complaint = "The answer given to " + call.name() + " is not acceptable: ";
 			}
 			invalidFinalAnswers++;
 			String description = String.join("; ", problems);
-			String message = "The arguments of " + call.name() + " do not match its schema: " + description
-					+ ". Call the tool again with corrected arguments.";
+			String message = complaint + description + ". Call the tool again with corrected arguments.";
 			recorder.toolStep(context.runId(), new AgentRunRecorder.ToolStep(++seq, call.name(), call.arguments(),
 					message, true, Duration.ZERO));
 			if (invalidFinalAnswers >= 2) {
