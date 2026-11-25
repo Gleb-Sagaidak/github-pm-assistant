@@ -126,6 +126,28 @@ public class RepositoryLabelService {
 		return view(repo, all);
 	}
 
+	/**
+	 * The labels an agent run may use, as they are now. A repository whose roles are not confirmed gives nothing:
+	 * agents never work on guessed roles.
+	 *
+	 * @throws RepositoryNotFoundException  if the repository is not connected to this workspace
+	 * @throws LabelsNotConfirmedException  if the team lead has not confirmed the roles
+	 */
+	@Transactional(readOnly = true)
+	public LabelSnapshot snapshot(WorkspaceRef workspace, UUID repositoryId) {
+		WorkspaceRepo repo = find(workspace, repositoryId);
+		if (repo.getLabelsConfirmedAt() == null) {
+			throw new LabelsNotConfirmedException(repo.toRepoRef().fullName());
+		}
+		List<LabelSnapshot.Entry> entries = labels.findByWorkspaceRepositoryId(repo.getId()).stream()
+				.filter(label -> !label.isRemoved() && label.getRole() != null && label.getRole() != LabelRole.IGNORE)
+				.map(label -> new LabelSnapshot.Entry(label.getName(), label.getDescription(), label.getRole(),
+						label.getDefinition() != null ? label.getDefinition() : label.getDescription(),
+						label.getRole() == LabelRole.PRIORITY ? label.getPriorityRank() : null))
+				.toList();
+		return new LabelSnapshot(entries);
+	}
+
 	private static void validate(List<RoleAssignment> assignments, Map<UUID, RepositoryLabel> byId,
 			List<RepositoryLabel> all) {
 		Set<UUID> seen = new HashSet<>();

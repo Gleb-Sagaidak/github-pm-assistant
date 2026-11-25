@@ -197,6 +197,56 @@ class RepositoryLabelServiceTest {
 	}
 
 	@Test
+	void aSnapshotIsRefusedUntilTheRolesAreConfirmed() {
+		service.assign(workspace, pm.getId(), List.of(role(bug, LabelRole.CATEGORY, null, null)));
+
+		assertThatThrownBy(() -> service.snapshot(workspace, pm.getId()))
+				.isInstanceOf(LabelsNotConfirmedException.class).hasMessageContaining("cvut-team/pm");
+	}
+
+	@Test
+	void aSnapshotHoldsOnlyLabelsAnAgentMayUseWithPrioritiesByRank() {
+		RepositoryLabel wontfix = label(pm, 6, "wontfix", null);
+		RepositoryLabel gone = label(pm, 7, "area: old", null);
+		em.flush();
+		service.assign(workspace, pm.getId(), List.of(role(bug, LabelRole.CATEGORY, null, null),
+				role(low, LabelRole.PRIORITY, "Can wait", 2), role(high, LabelRole.PRIORITY, null, 1),
+				role(backend, LabelRole.TOPIC, null, null), role(wontfix, LabelRole.IGNORE, null, null),
+				role(gone, LabelRole.TOPIC, null, null)));
+		gone.markRemoved(NOW);
+		service.confirm(workspace, pm.getId(), ADA);
+
+		LabelSnapshot snapshot = service.snapshot(workspace, pm.getId());
+
+		assertThat(snapshot.categories()).extracting(LabelSnapshot.Entry::name).containsExactly("bug");
+		assertThat(snapshot.priorities()).extracting(LabelSnapshot.Entry::name)
+				.containsExactly("priority: high", "priority: low");
+		assertThat(snapshot.priorities().get(0).definition()).isEqualTo("Needs attention this sprint");
+		assertThat(snapshot.topics()).extracting(LabelSnapshot.Entry::name).containsExactly("area: backend");
+		assertThat(snapshot.labels()).extracting(LabelSnapshot.Entry::name)
+				.doesNotContain("wontfix", "area: old", "type/docs");
+	}
+
+	@Test
+	void aLabelWithoutARoleIsNotInTheSnapshotAndNamesAreFoundIgnoringCase() {
+		service.assign(workspace, pm.getId(), List.of(role(bug, LabelRole.CATEGORY, null, null)));
+		service.confirm(workspace, pm.getId(), ADA);
+
+		LabelSnapshot snapshot = service.snapshot(workspace, pm.getId());
+
+		assertThat(snapshot.labels()).hasSize(1);
+		assertThat(snapshot.find("BUG")).hasValueSatisfying(entry -> assertThat(entry.name()).isEqualTo("bug"));
+		assertThat(snapshot.find("priority: high")).isEmpty();
+	}
+
+	@Test
+	void aSnapshotOfARepositoryOfAnotherWorkspaceIsNotFound() {
+		WorkspaceRef other = new WorkspaceRef(UUID.randomUUID(), 11, Set.of(), null);
+
+		assertThatThrownBy(() -> service.snapshot(other, pm.getId())).isInstanceOf(RepositoryNotFoundException.class);
+	}
+
+	@Test
 	void aRepositoryOfAnotherWorkspaceIsNotFoundForListingAssigningAndConfirming() {
 		WorkspaceRef other = new WorkspaceRef(UUID.randomUUID(), 11, Set.of(), null);
 
