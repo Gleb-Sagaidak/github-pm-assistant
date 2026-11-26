@@ -18,6 +18,9 @@ import cz.cvut.pmassistant.llm.model.Usage;
 
 class GatewayLlmClientTest {
 
+	/** Recognises nothing: every exception propagates. */
+	private static final ErrorClassifier NONE = failure -> Optional.empty();
+
 	private static LlmRequest request() {
 		return new LlmRequest("You triage.", List.of(LlmMessage.user("hi")), List.of(), 500);
 	}
@@ -29,7 +32,7 @@ class GatewayLlmClientTest {
 	@Test
 	void anAnswerIsTranslatedAndTheModelNameIsTheConfiguredOne() {
 		StubChatModel model = StubChatModel.answering(StubChatModel.text("Looks like a bug.", "STOP", 20, 5));
-		GatewayLlmClient client = client(model, ErrorClassifier.none());
+		GatewayLlmClient client = client(model, NONE);
 
 		LlmResponse response = client.chat(request());
 
@@ -57,7 +60,7 @@ class GatewayLlmClientTest {
 	void anExceptionTheClassifierDoesNotRecogniseIsABugAndPropagatesUnchanged() {
 		RuntimeException bug = new IllegalArgumentException("not a service failure");
 
-		assertThatThrownBy(() -> client(StubChatModel.failing(bug), ErrorClassifier.none()).chat(request()))
+		assertThatThrownBy(() -> client(StubChatModel.failing(bug), NONE).chat(request()))
 				.isSameAs(bug);
 	}
 
@@ -75,7 +78,7 @@ class GatewayLlmClientTest {
 	@Test
 	void anOpenAiOnlyOutputLimitIsRefusedForAnotherModelAndNothingIsSent() {
 		StubChatModel model = StubChatModel.answering(StubChatModel.text("x", "STOP", 1, 1));
-		GatewayLlmClient client = new GatewayLlmClient(model, "m", ErrorClassifier.none(),
+		GatewayLlmClient client = new GatewayLlmClient(model, "m", NONE,
 				OutputLimit.maxCompletionTokens());
 
 		// the stub is not an OpenAI model, so the OpenAI-only output limit must be refused, not silently ignored

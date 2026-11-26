@@ -22,7 +22,7 @@ class AgentConfigTest {
 
 		@Bean
 		AgentRunRecorder recorder() {
-			return AgentRunRecorder.none();
+			return new RecordingRunRecorder();
 		}
 	}
 

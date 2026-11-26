@@ -23,10 +23,10 @@ import org.junit.jupiter.api.Test;
 
 import cz.cvut.pmassistant.agent.AgentDefinition;
 import cz.cvut.pmassistant.agent.AgentLoop;
-import cz.cvut.pmassistant.agent.AgentRunRecorder;
 import cz.cvut.pmassistant.agent.AgentRunRequest;
 import cz.cvut.pmassistant.agent.AgentRunResult;
 import cz.cvut.pmassistant.agent.FailureReason;
+import cz.cvut.pmassistant.agent.RecordingRunRecorder;
 import cz.cvut.pmassistant.agent.RunLimits;
 import cz.cvut.pmassistant.github.GitHubReader;
 import cz.cvut.pmassistant.llm.fake.ScriptedLlmClient;
@@ -57,7 +57,7 @@ class TriageAgentTest {
 
 	private AgentRunResult run(LabelSnapshot labels, ScriptedLlmClient llm) {
 		AgentDefinition agent = TriageAgentFactory.create(reader, TARGET, labels, RunLimits.standard());
-		return new AgentLoop(llm, AgentRunRecorder.none()).run(
+		return new AgentLoop(llm, new RecordingRunRecorder()).run(
 				AgentRunRequest.manual(agent, TriagePromptBuilder.firstMessage(TARGET, java.time.LocalDate.of(2026, 11, 25))),
 				context());
 	}

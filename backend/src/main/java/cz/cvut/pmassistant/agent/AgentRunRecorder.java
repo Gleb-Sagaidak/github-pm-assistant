@@ -25,27 +25,6 @@ public interface AgentRunRecorder {
 
 	void finished(UUID runId, RunFinish finish);
 
-	/** A recorder that keeps nothing. */
-	static AgentRunRecorder none() {
-		return new AgentRunRecorder() {
-			@Override
-			public void started(RunStart start) {
-			}
-
-			@Override
-			public void llmStep(UUID runId, LlmStep step) {
-			}
-
-			@Override
-			public void toolStep(UUID runId, ToolStep step) {
-			}
-
-			@Override
-			public void finished(UUID runId, RunFinish finish) {
-			}
-		};
-	}
-
 	/**
 	 * @param githubRepoId the repository the run is about, or null for a run over the whole workspace
 	 * @param triggeredBy  the user who started it, or null for a webhook or schedule
@@ -71,5 +50,11 @@ public interface AgentRunRecorder {
 	 */
 	record RunFinish(UUID workspaceId, Instant finishedAt, AgentRunResult result, int llmSteps, Usage usage,
 			int repeatedCalls) {
+
+		/** The end of a run whose loop never started, for example because no worker could take it. */
+		public static RunFinish failedBeforeStart(UUID workspaceId, Instant finishedAt, String detail) {
+			return new RunFinish(workspaceId, finishedAt, new AgentRunResult.Failed(FailureReason.INTERNAL_ERROR, detail),
+					0, Usage.ZERO, 0);
+		}
 	}
 }

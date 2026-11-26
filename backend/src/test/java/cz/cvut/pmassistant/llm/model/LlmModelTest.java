@@ -54,17 +54,6 @@ class LlmModelTest {
 		assertThatThrownBy(() -> new ContentPart.Text(null)).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> new ContentPart.ToolCall(null, "t", json("{}"))).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> new ContentPart.ToolResult("c", null, false)).isInstanceOf(NullPointerException.class);
-		assertThatThrownBy(() -> new ContentPart.Opaque("thinking", null)).isInstanceOf(NullPointerException.class);
-	}
-
-	@Test
-	void anOpaquePartKeepsItsPayloadUntouched() {
-		JsonNode payload = json("{\"signature\":\"abc\",\"nested\":{\"n\":[1,2,3]}}");
-
-		ContentPart.Opaque opaque = new ContentPart.Opaque("thinking", payload);
-
-		assertThat(opaque.payload()).isEqualTo(payload);
-		assertThat(opaque.type()).isEqualTo("thinking");
 	}
 
 	@Test
@@ -115,8 +104,7 @@ class LlmModelTest {
 		ContentPart.ToolCall first = new ContentPart.ToolCall("c1", "get_issue", json("{\"n\":7}"));
 		ContentPart.ToolCall second = new ContentPart.ToolCall("c2", "list_labels", json("{}"));
 		LlmResponse response = new LlmResponse(
-				List.of(new ContentPart.Text("Let me look."), first, new ContentPart.Opaque("thinking", json("{}")),
-						second, new ContentPart.Text("Done.")),
+				List.of(new ContentPart.Text("Let me look."), first, second, new ContentPart.Text("Done.")),
 				StopReason.TOOL_USE, new Usage(10, 5, 0));
 
 		assertThat(response.toolCalls()).containsExactly(first, second);

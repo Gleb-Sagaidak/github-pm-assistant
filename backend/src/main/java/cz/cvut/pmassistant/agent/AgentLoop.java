@@ -38,6 +38,13 @@ public class AgentLoop {
 	/** The same tool with the same arguments may be answered twice; the third time is refused. */
 	private static final int MAX_IDENTICAL_CALLS = 2;
 
+	/**
+	 * A call as far as repeats are concerned. JSON objects are equal whatever the order of their keys, so the same
+	 * arguments written in another order are still the same call.
+	 */
+	private record CallKey(String tool, JsonNode arguments) {
+	}
+
 	private final LlmClient llm;
 	private final AgentRunRecorder recorder;
 	/** Tools run on virtual threads so that a stuck one can be abandoned after its timeout. */
@@ -72,7 +79,7 @@ public class AgentLoop {
 		private int reminders;
 		private int invalidFinalAnswers;
 		private int repeatedCalls;
-		private final Map<String, Integer> callCounts = new HashMap<>();
+		private final Map<CallKey, Integer> callCounts = new HashMap<>();
 		private final Instant startedAt;
 		private final ArgumentValidator finalAnswerValidator;
 		private final Map<String, ArgumentValidator> toolArgumentValidators = new HashMap<>();
@@ -253,7 +260,7 @@ public class AgentLoop {
 		 * failure of the ReAct pattern). The call is counted and, from the third time, refused.
 		 */
 		private boolean isRepeat(ContentPart.ToolCall call) {
-			int times = callCounts.merge(call.name() + CanonicalJson.of(call.arguments()), 1, Integer::sum);
+			int times = callCounts.merge(new CallKey(call.name(), call.arguments()), 1, Integer::sum);
 			return times > MAX_IDENTICAL_CALLS;
 		}
 

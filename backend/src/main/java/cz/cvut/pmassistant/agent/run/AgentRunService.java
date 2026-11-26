@@ -13,8 +13,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import cz.cvut.pmassistant.agent.AgentRunRecorder;
-import cz.cvut.pmassistant.agent.AgentRunResult;
-import cz.cvut.pmassistant.agent.FailureReason;
 import cz.cvut.pmassistant.agent.RunContext;
 import cz.cvut.pmassistant.agent.persistence.AgentRun;
 import cz.cvut.pmassistant.agent.persistence.AgentRunRepository;
@@ -30,7 +28,6 @@ import cz.cvut.pmassistant.github.http.GitHubApiException;
 import cz.cvut.pmassistant.github.model.Issue;
 import cz.cvut.pmassistant.github.model.RepoRef;
 import cz.cvut.pmassistant.llm.LlmClient;
-import cz.cvut.pmassistant.llm.model.Usage;
 import cz.cvut.pmassistant.tenant.CurrentUser;
 import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
@@ -61,7 +58,7 @@ public class AgentRunService {
 	public record Started(UUID runId, boolean alreadyRunning) {
 	}
 
-	private static final JsonMapper JSON = JsonMapper.builder().build();
+	private static final JsonMapper JSON = JsonMapper.shared();
 
 	private final WorkspaceRepoRepository repos;
 	private final RepositoryLabelService labels;
@@ -144,9 +141,8 @@ public class AgentRunService {
 			executor.execute(() -> runner.run(workspace, target, snapshot, context, user.appUserId(), input));
 		}
 		catch (RejectedExecutionException e) {
-			recorder.finished(context.runId(), new AgentRunRecorder.RunFinish(workspace.workspaceId(), clock.instant(),
-					new AgentRunResult.Failed(FailureReason.INTERNAL_ERROR, "The queue of runs was full"), 0,
-					Usage.ZERO, 0));
+			recorder.finished(context.runId(), AgentRunRecorder.RunFinish.failedBeforeStart(workspace.workspaceId(),
+					clock.instant(), "The queue of runs was full"));
 			throw new RunQueueFullException();
 		}
 		return new Started(context.runId(), false);

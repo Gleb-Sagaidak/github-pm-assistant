@@ -17,8 +17,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import cz.cvut.pmassistant.agent.AgentLoop;
-import cz.cvut.pmassistant.agent.AgentRunRecorder;
 import cz.cvut.pmassistant.agent.FailureReason;
+import cz.cvut.pmassistant.agent.RecordingRunRecorder;
 import cz.cvut.pmassistant.agent.UntrustedContent;
 import cz.cvut.pmassistant.agent.triage.LabelRoleSuggester.Candidate;
 import cz.cvut.pmassistant.agent.triage.LabelRoleSuggester.Outcome;
@@ -53,7 +53,7 @@ class LabelRoleSuggesterTest {
 	}
 
 	private Outcome suggest(ScriptedLlmClient llm, List<Candidate> candidates) {
-		LabelRoleSuggester suggester = new LabelRoleSuggester(new AgentLoop(llm, AgentRunRecorder.none()),
+		LabelRoleSuggester suggester = new LabelRoleSuggester(new AgentLoop(llm, new RecordingRunRecorder()),
 				Clock.fixed(NOW, ZoneOffset.UTC), properties());
 		return suggester.suggest(workspace(), UUID.randomUUID(), REPO, candidates, 100);
 	}

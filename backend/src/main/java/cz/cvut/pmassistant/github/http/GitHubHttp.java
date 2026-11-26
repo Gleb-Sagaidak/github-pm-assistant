@@ -54,7 +54,7 @@ public class GitHubHttp {
 	private final Clock clock;
 	private final RetryExecutor retry;
 	private final RestClient client;
-	private final JsonMapper errorMapper = JsonMapper.builder().build();
+	private final JsonMapper errorMapper = JsonMapper.shared();
 
 	/**
 	 * @param baseUrl    {@code https://api.github.com}; WireMock's URL in tests

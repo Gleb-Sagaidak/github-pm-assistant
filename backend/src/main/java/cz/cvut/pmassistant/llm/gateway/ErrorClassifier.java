@@ -17,9 +17,4 @@ public interface ErrorClassifier {
 	 *         model service (then it is a bug and must propagate unchanged)
 	 */
 	Optional<LlmUnavailableException> classify(RuntimeException failure);
-
-	/** Recognises nothing: every exception propagates. */
-	static ErrorClassifier none() {
-		return failure -> Optional.empty();
-	}
 }

@@ -38,7 +38,7 @@ public class GatewayLlmClient implements LlmClient {
 		this.model = Objects.requireNonNull(model, "model");
 		this.errors = Objects.requireNonNull(errors, "errors");
 		this.outputLimit = Objects.requireNonNull(outputLimit, "outputLimit");
-		JsonMapper mapper = JsonMapper.builder().build();
+		JsonMapper mapper = JsonMapper.shared();
 		this.requestMapper = new RequestMapper(mapper);
 		this.responseMapper = new ResponseMapper(mapper);
 	}

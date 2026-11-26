@@ -9,9 +9,9 @@ import java.util.UUID;
 
 import cz.cvut.pmassistant.agent.AgentDefinition;
 import cz.cvut.pmassistant.agent.AgentLoop;
-import cz.cvut.pmassistant.agent.AgentRunRecorder;
 import cz.cvut.pmassistant.agent.AgentRunRequest;
 import cz.cvut.pmassistant.agent.AgentRunResult;
+import cz.cvut.pmassistant.agent.RecordingRunRecorder;
 import cz.cvut.pmassistant.agent.RunContext;
 import cz.cvut.pmassistant.agent.RunLimits;
 import cz.cvut.pmassistant.github.model.Comment;
@@ -132,7 +132,7 @@ public final class TriageTestSupport {
 		ScriptedLlmClient llm = ScriptedLlmClient.of(answer, answer);
 		AgentDefinition agent = new AgentDefinition("test-agent", "You triage issues.", List.of(), terminal,
 				RunLimits.standard());
-		AgentRunResult result = new AgentLoop(llm, AgentRunRecorder.none())
+		AgentRunResult result = new AgentLoop(llm, new RecordingRunRecorder())
 				.run(AgentRunRequest.manual(agent, "go"), context());
 		return result instanceof AgentRunResult.Completed;
 	}

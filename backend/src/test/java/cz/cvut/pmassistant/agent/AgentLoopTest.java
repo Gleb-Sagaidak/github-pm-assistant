@@ -245,21 +245,6 @@ class AgentLoopTest {
 	}
 
 	@Test
-	void opaqueBlocksComeBackInTheNextRequestUnchanged() {
-		ContentPart.Opaque reasoning = new ContentPart.Opaque("reasoning", json("{\"signature\":\"abc\",\"n\":[1,2]}"));
-		LlmResponse withReasoning = new LlmResponse(
-				List.of(reasoning, new ContentPart.Text("Let me look."), call("c1", "get_issue", "{}")),
-				StopReason.TOOL_USE, usage(1, 1));
-		ScriptedLlmClient llm = ScriptedLlmClient.of(withReasoning, submit("{}"));
-
-		run(llm, agent(tool("get_issue", args -> ToolOutcome.ok("x"))));
-
-		LlmMessage assistant = llm.requests().get(1).messages().get(1);
-		assertThat(assistant.role()).isEqualTo(Role.ASSISTANT);
-		assertThat(assistant.parts()).containsExactlyElementsOf(withReasoning.parts());
-	}
-
-	@Test
 	void theTerminalCallEndsTheRunWithoutRunningCallsAfterIt() {
 		AtomicInteger executed = new AtomicInteger();
 		Tool getIssue = tool("get_issue", args -> {

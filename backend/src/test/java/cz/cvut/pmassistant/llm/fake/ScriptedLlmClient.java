@@ -10,8 +10,8 @@ import cz.cvut.pmassistant.llm.model.LlmRequest;
 import cz.cvut.pmassistant.llm.model.LlmResponse;
 
 /**
- * A model that gives the answers it was told to give, in order, and writes down every request. Agent tests (and
- * later the evaluation scenarios) run on it, so they need no network and no real model (NFR12).
+ * A model that gives the answers it was told to give, in order, and writes down every request. Agent tests run on
+ * it, so they need no network and no real model (NFR12).
  * <p>
  * A script step is either a {@link LlmResponse} to return or a {@link RuntimeException} to throw (for example a
  * {@link cz.cvut.pmassistant.llm.LlmUnavailableException}). Asking for more answers than the script holds is an

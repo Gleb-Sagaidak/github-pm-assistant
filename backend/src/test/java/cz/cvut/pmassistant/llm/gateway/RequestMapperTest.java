@@ -145,18 +145,6 @@ class RequestMapperTest {
 	}
 
 	@Test
-	void opaqueBlocksOfAnotherProviderAreDropped() {
-		LlmMessage assistant = LlmMessage.assistant(List.of(new ContentPart.Opaque("thinking", json("{\"s\":1}")),
-				new ContentPart.Text("Answer.")));
-
-		Prompt prompt = toPrompt(List.of(LlmMessage.user("go"), assistant), List.of());
-
-		AssistantMessage message = (AssistantMessage) prompt.getInstructions().get(2);
-		assertThat(message.getText()).isEqualTo("Answer.");
-		assertThat(message.getToolCalls()).isEmpty();
-	}
-
-	@Test
 	void aChatModelWithoutToolSupportIsRefusedWithAClearMessage() {
 		ChatModel plain = new ChatModel() {
 			@Override

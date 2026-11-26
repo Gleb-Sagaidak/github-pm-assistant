@@ -12,13 +12,10 @@ import cz.cvut.pmassistant.agent.AgentDefinition;
 import cz.cvut.pmassistant.agent.AgentLoop;
 import cz.cvut.pmassistant.agent.AgentRunRecorder;
 import cz.cvut.pmassistant.agent.AgentRunRequest;
-import cz.cvut.pmassistant.agent.AgentRunResult;
-import cz.cvut.pmassistant.agent.FailureReason;
 import cz.cvut.pmassistant.agent.RunContext;
 import cz.cvut.pmassistant.agent.triage.TriageAgentFactory;
 import cz.cvut.pmassistant.agent.triage.TriagePromptBuilder;
 import cz.cvut.pmassistant.agent.triage.TriageTarget;
-import cz.cvut.pmassistant.llm.model.Usage;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.labels.LabelSnapshot;
 
@@ -55,8 +52,8 @@ public class TriageRunner {
 		catch (RuntimeException e) {
 			// The loop never started, so it cannot record the failure: do it here, or the run would stay queued.
 			log.error("Could not set up the triage of {}#{}", target.repo().fullName(), target.issueNumber(), e);
-			recorder.finished(context.runId(), new AgentRunRecorder.RunFinish(workspace.workspaceId(), clock.instant(),
-					new AgentRunResult.Failed(FailureReason.INTERNAL_ERROR, String.valueOf(e)), 0, Usage.ZERO, 0));
+			recorder.finished(context.runId(),
+					AgentRunRecorder.RunFinish.failedBeforeStart(workspace.workspaceId(), clock.instant(), String.valueOf(e)));
 			return;
 		}
 		AgentRunRequest request = new AgentRunRequest(agent,

@@ -25,7 +25,7 @@ public record TriageResult(
 		Choice assignee,
 		@JsonProperty("evidence_issue_numbers") List<Integer> evidenceIssueNumbers) {
 
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
+	private static final JsonMapper MAPPER = JsonMapper.shared();
 
 	/** One suggested value with the reason for it. */
 	public record Choice(String value, String justification) {

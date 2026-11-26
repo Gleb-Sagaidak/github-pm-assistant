@@ -51,7 +51,7 @@ public class LabelRoleSuggester {
 
 	private static final String SYSTEM_PROMPT = PromptResources.load("/prompt/label-roles-system.md")
 			.replace("{{untrusted_note}}", UntrustedContent.PROMPT_NOTE);
-	private static final JsonMapper JSON = JsonMapper.builder().build();
+	private static final JsonMapper JSON = JsonMapper.shared();
 
 	/** A label to classify, with how many of the sampled recent issues carry it. */
 	public record Candidate(String name, String description, int recentUses) {

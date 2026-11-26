@@ -30,8 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Tools are declared to the model but never executed by Spring AI (see {@link DeclaredOnlyToolCallback}). The
  * request options are made from the model's own default options, because a provider's chat model accepts only its
  * own option class; that keeps the model, the key and the address that were configured. A result of a tool call
- * is an error for the model if it starts with {@code Error:}, since this message format has no flag for it. Parts
- * with no place in a Spring AI message (opaque blocks of another provider) are dropped.
+ * is an error for the model if it starts with {@code Error:}, since this message format has no flag for it.
  */
 final class RequestMapper {
 

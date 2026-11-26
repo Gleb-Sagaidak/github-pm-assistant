@@ -58,7 +58,6 @@ class ArchitectureTest {
 	static final ArchRule theLlmModelAndPortDoNotKnowAnyLlmProviderSdk = noClasses()
 			.that().resideInAPackage("cz.cvut.pmassistant.llm")
 			.or().resideInAPackage("cz.cvut.pmassistant.llm.model..")
-			.or().resideInAPackage("cz.cvut.pmassistant.llm.fake..")
 			.should().dependOnClassesThat().resideInAnyPackage(LLM_PROVIDER_SDKS)
 			.allowEmptyShould(true);
 

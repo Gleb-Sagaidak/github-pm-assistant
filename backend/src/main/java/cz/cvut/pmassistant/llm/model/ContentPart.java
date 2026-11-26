@@ -36,19 +36,4 @@ public sealed interface ContentPart {
 			Objects.requireNonNull(content, "content");
 		}
 	}
-
-	/**
-	 * A block the domain does not need but the provider requires to be sent back unchanged in the next request
-	 * (for example a model's reasoning block). The loop stores and returns it without looking inside.
-	 *
-	 * @param type    provider's name for the block kind
-	 * @param payload the block exactly as the provider gave it
-	 */
-	record Opaque(String type, JsonNode payload) implements ContentPart {
-
-		public Opaque {
-			Objects.requireNonNull(type, "type");
-			Objects.requireNonNull(payload, "payload");
-		}
-	}
 }

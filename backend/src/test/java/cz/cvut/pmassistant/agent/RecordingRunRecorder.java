@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 /** Keeps everything the loop reports, in order, so tests can look at it. */
-final class RecordingRunRecorder implements AgentRunRecorder {
+public final class RecordingRunRecorder implements AgentRunRecorder {
 
 	RunStart start;
 	RunFinish finish;

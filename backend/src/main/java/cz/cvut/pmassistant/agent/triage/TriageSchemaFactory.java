@@ -24,7 +24,7 @@ public final class TriageSchemaFactory {
 
 	public static final String TOOL_NAME = "submit_triage_proposal";
 
-	private static final JsonMapper MAPPER = JsonMapper.builder().build();
+	private static final JsonMapper MAPPER = JsonMapper.shared();
 
 	private TriageSchemaFactory() {
 	}

@@ -26,10 +26,10 @@ import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 
 import cz.cvut.pmassistant.agent.AgentDefinition;
 import cz.cvut.pmassistant.agent.AgentLoop;
-import cz.cvut.pmassistant.agent.AgentRunRecorder;
 import cz.cvut.pmassistant.agent.AgentRunRequest;
 import cz.cvut.pmassistant.agent.AgentRunResult;
 import cz.cvut.pmassistant.agent.FailureReason;
+import cz.cvut.pmassistant.agent.RecordingRunRecorder;
 import cz.cvut.pmassistant.agent.RunContext;
 import cz.cvut.pmassistant.agent.RunLimits;
 import cz.cvut.pmassistant.agent.Tool;
@@ -113,7 +113,7 @@ class GatewayAgentLoopTest {
 	void aToolCallThenTheFinalAnswerGoThroughTheWholePath() {
 		stubScript(OpenAiFixtures.read("chat-tool-call.json"), FINAL_ANSWER);
 
-		AgentRunResult result = new AgentLoop(client(), AgentRunRecorder.none())
+		AgentRunResult result = new AgentLoop(client(), new RecordingRunRecorder())
 				.run(AgentRunRequest.manual(agent(), "Triage issue 7"), context());
 
 		assertThat(result).isEqualTo(new AgentRunResult.Completed(JSON.readTree("{\"category\":\"bug\"}")));
@@ -139,7 +139,7 @@ class GatewayAgentLoopTest {
 		server.stubFor(post(urlEqualTo(PATH)).willReturn(aResponse().withStatus(401)
 				.withHeader("Content-Type", "application/json").withBody("{\"error\":{\"message\":\"Bad key\"}}")));
 
-		AgentRunResult result = new AgentLoop(client(), AgentRunRecorder.none())
+		AgentRunResult result = new AgentLoop(client(), new RecordingRunRecorder())
 				.run(AgentRunRequest.manual(agent(), "go"), context());
 
 		assertThat(result).isInstanceOfSatisfying(AgentRunResult.Failed.class, failed -> {
@@ -152,7 +152,7 @@ class GatewayAgentLoopTest {
 	void theTokenLimitUsesTheUsageThatTheModelReports() {
 		stubScript(OpenAiFixtures.read("chat-tool-call.json"), FINAL_ANSWER);
 
-		AgentRunResult result = new AgentLoop(client(), AgentRunRecorder.none()).run(
+		AgentRunResult result = new AgentLoop(client(), new RecordingRunRecorder()).run(
 				AgentRunRequest.manual(agent(RunLimits.standard().withMaxTotalTokens(100)), "go"), context());
 
 		assertThat(result).isInstanceOfSatisfying(AgentRunResult.Failed.class,
