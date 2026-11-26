@@ -7,7 +7,6 @@ import cz.cvut.pmassistant.agent.RunContext;
 import cz.cvut.pmassistant.agent.Tool;
 import cz.cvut.pmassistant.agent.ToolOutcome;
 import cz.cvut.pmassistant.agent.triage.TriageTarget;
-import cz.cvut.pmassistant.github.CachingGitHubReader;
 import cz.cvut.pmassistant.github.GitHubReader;
 import cz.cvut.pmassistant.github.http.GitHubApiException;
 import cz.cvut.pmassistant.github.model.Comment;
@@ -57,7 +56,7 @@ public final class GetIssueTool implements Tool {
 			return refused.get();
 		}
 		int number = arguments.get("number").asInt();
-		GitHubReader github = new CachingGitHubReader(reader, context.cache());
+		GitHubReader github = context.cached(reader);
 		Issue issue;
 		try {
 			issue = github.getIssue(target.repo(), number);

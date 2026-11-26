@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import cz.cvut.pmassistant.github.GitHubReader;
 import cz.cvut.pmassistant.github.RunScopedCache;
 import cz.cvut.pmassistant.github.model.RepoRef;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
@@ -34,6 +35,11 @@ public record RunContext(UUID runId, WorkspaceRef workspace, RunScopedCache cach
 			return Optional.empty();
 		}
 		return Optional.of(ToolOutcome.error("Repository " + repo.fullName() + " is not part of this workspace"));
+	}
+
+	/** The reader with its answers remembered for this run, so a question asked again costs no GitHub call. */
+	public GitHubReader cached(GitHubReader reader) {
+		return cache.remember(GitHubReader.class, reader);
 	}
 
 	/** A context for a new run with its own empty cache. */

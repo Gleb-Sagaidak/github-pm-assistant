@@ -21,7 +21,6 @@ import cz.cvut.pmassistant.agent.triage.IssueSnapshot;
 import cz.cvut.pmassistant.agent.triage.TriageAgentFactory;
 import cz.cvut.pmassistant.agent.triage.TriageTarget;
 import cz.cvut.pmassistant.config.AppProperties;
-import cz.cvut.pmassistant.github.CachingGitHubReader;
 import cz.cvut.pmassistant.github.GitHubClients;
 import cz.cvut.pmassistant.github.GitHubReader;
 import cz.cvut.pmassistant.github.http.GitHubApiException;
@@ -156,7 +155,7 @@ public class AgentRunService {
 
 	/** Reads the issue through the run's own cache, so the first {@code get_issue} of the agent shows this very state. */
 	private IssueSnapshot readIssue(WorkspaceRef workspace, RepoRef repo, int issueNumber, RunContext context) {
-		GitHubReader reader = new CachingGitHubReader(clients.readerFor(workspace.installationId()), context.cache());
+		GitHubReader reader = context.cached(clients.readerFor(workspace.installationId()));
 		Issue issue;
 		try {
 			issue = reader.getIssue(repo, issueNumber);

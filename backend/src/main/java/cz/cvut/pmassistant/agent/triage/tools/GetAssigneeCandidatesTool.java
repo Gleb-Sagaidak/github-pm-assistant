@@ -11,7 +11,6 @@ import cz.cvut.pmassistant.agent.RunContext;
 import cz.cvut.pmassistant.agent.Tool;
 import cz.cvut.pmassistant.agent.ToolOutcome;
 import cz.cvut.pmassistant.agent.triage.TriageTarget;
-import cz.cvut.pmassistant.github.CachingGitHubReader;
 import cz.cvut.pmassistant.github.GitHubReader;
 import cz.cvut.pmassistant.github.model.Issue;
 import cz.cvut.pmassistant.github.model.IssueState;
@@ -63,7 +62,7 @@ public final class GetAssigneeCandidatesTool implements Tool {
 		if (refused.isPresent()) {
 			return refused.get();
 		}
-		List<User> collaborators = new CachingGitHubReader(reader, context.cache()).listCollaborators(target.repo());
+		List<User> collaborators = context.cached(reader).listCollaborators(target.repo());
 		Map<String, Counts> counts = count(IssueCorpus.of(reader, target.repo(), context).issues());
 
 		List<User> withHistory = collaborators.stream()

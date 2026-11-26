@@ -48,8 +48,9 @@ public interface GitHubReader {
 
 	/**
 	 * The permission of a user on the repository, as GitHub knows it now. Asked with the installation token
-	 * (not the user's), for the second check when a proposal is approved.
+	 * (not the user's), for the second check when a proposal is approved; never answered from a run's cache.
 	 */
+	@RunScopedCache.Fresh
 	CollaboratorPermission getCollaboratorPermission(RepoRef repo, String login);
 
 	/** Issues that block the given one. */

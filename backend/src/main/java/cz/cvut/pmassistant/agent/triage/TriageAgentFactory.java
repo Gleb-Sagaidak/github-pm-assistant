@@ -19,7 +19,6 @@ import cz.cvut.pmassistant.agent.triage.tools.IssueCorpus;
 import cz.cvut.pmassistant.agent.triage.tools.ListLabelsTool;
 import cz.cvut.pmassistant.agent.triage.tools.SearchSimilarIssuesTool;
 import cz.cvut.pmassistant.config.AppProperties;
-import cz.cvut.pmassistant.github.CachingGitHubReader;
 import cz.cvut.pmassistant.github.GitHubClients;
 import cz.cvut.pmassistant.github.GitHubReader;
 import cz.cvut.pmassistant.github.model.User;
@@ -67,7 +66,7 @@ public class TriageAgentFactory {
 	 */
 	private static FinalAnswerCheck check(GitHubReader reader, TriageTarget target, LabelSnapshot labels) {
 		return (finalArguments, context) -> new TriageResultValidator(target.issueNumber(), labels,
-				() -> collaborators(new CachingGitHubReader(reader, context.cache()), target),
+				() -> collaborators(context.cached(reader), target),
 				() -> IssueCorpus.of(reader, target.repo(), context).numbers())
 				.problems(TriageResult.parse(finalArguments));
 	}

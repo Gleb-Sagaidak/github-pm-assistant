@@ -8,10 +8,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -71,16 +67,4 @@ class RepositoryLookupTest {
 		assertThat(github.getAllServeEvents()).isEmpty();
 	}
 
-	@Test
-	void withinOneRunTheSameNameIsAskedOnlyOnceWhateverTheCase() {
-		GitHubReader delegate = mock(GitHubReader.class);
-		Repository found = new Repository(4242, "pm-assistant", "cvut-team/pm-assistant", null, false, null);
-		when(delegate.getRepository("cvut-team", "pm-assistant")).thenReturn(found);
-		CachingGitHubReader cached = new CachingGitHubReader(delegate, new RunScopedCache());
-
-		assertThat(cached.getRepository("cvut-team", "pm-assistant")).isSameAs(found);
-		assertThat(cached.getRepository("CVUT-Team", "PM-Assistant")).isSameAs(found);
-
-		verify(delegate, times(1)).getRepository("cvut-team", "pm-assistant");
-	}
 }

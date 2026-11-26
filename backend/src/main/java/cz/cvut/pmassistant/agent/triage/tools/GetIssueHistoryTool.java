@@ -8,7 +8,6 @@ import cz.cvut.pmassistant.agent.RunContext;
 import cz.cvut.pmassistant.agent.Tool;
 import cz.cvut.pmassistant.agent.ToolOutcome;
 import cz.cvut.pmassistant.agent.triage.TriageTarget;
-import cz.cvut.pmassistant.github.CachingGitHubReader;
 import cz.cvut.pmassistant.github.GitHubReader;
 import cz.cvut.pmassistant.github.http.GitHubApiException;
 import cz.cvut.pmassistant.github.model.TimelineEvent;
@@ -58,7 +57,7 @@ public final class GetIssueHistoryTool implements Tool {
 		int number = arguments.get("number").asInt();
 		List<TimelineEvent> timeline;
 		try {
-			timeline = new CachingGitHubReader(reader, context.cache()).getTimeline(target.repo(), number);
+			timeline = context.cached(reader).getTimeline(target.repo(), number);
 		}
 		catch (GitHubApiException.NotFound e) {
 			return ToolOutcome.error("There is no issue #" + number + " in " + target.repo().fullName());
