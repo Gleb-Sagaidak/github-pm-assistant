@@ -86,6 +86,15 @@ class ArchitectureTest {
 			.should().dependOnClassesThat().resideInAnyPackage("cz.cvut.pmassistant.agent.persistence..",
 					"jakarta.persistence..", "org.springframework.data..", "org.hibernate..");
 
+	/** The triage agent works on snapshots and plain data: no entities, no database access of its own. */
+	@ArchTest
+	static final ArchRule theTriageAgentDoesNotKnowTheDatabase = noClasses()
+			.that().resideInAPackage("cz.cvut.pmassistant.agent.triage..")
+			.should().dependOnClassesThat().resideInAnyPackage("..persistence..", "jakarta.persistence..",
+					"org.springframework.data..", "org.hibernate..")
+			.orShould().dependOnClassesThat().haveFullyQualifiedName("cz.cvut.pmassistant.tenant.labels.RepositoryLabel")
+			.allowEmptyShould(true);
+
 	@ArchTest
 	static final ArchRule githubClientDoesNotKnowAgentsOrLlm = noClasses()
 			.that().resideInAPackage("cz.cvut.pmassistant.github..")

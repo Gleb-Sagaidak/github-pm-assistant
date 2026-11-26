@@ -1,8 +1,6 @@
 package cz.cvut.pmassistant.agent.triage;
 
 import static cz.cvut.pmassistant.agent.triage.TriageTestSupport.categoriesOnly;
-import static cz.cvut.pmassistant.agent.triage.TriageTestSupport.context;
-import static cz.cvut.pmassistant.agent.triage.TriageTestSupport.json;
 import static cz.cvut.pmassistant.agent.triage.TriageTestSupport.wordLabels;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -167,16 +165,5 @@ class TriageResultValidatorTest {
 
 		assertThat(collaboratorLookups).hasValue(1);
 		assertThat(issueLookups).hasValue(1);
-	}
-
-	@Test
-	void asACheckItReadsTheArgumentsOfTheTerminalCall() {
-		var check = validator(wordLabels()).asCheck();
-
-		assertThat(check.problems(json("""
-				{"issue_number": 12, "category": {"value": "defect", "justification": "x"},
-				 "labels": [], "priority": {"value": "high", "justification": "x"},
-				 "assignee": {"value": null, "justification": "x"}, "evidence_issue_numbers": []}"""), context()))
-				.singleElement().asString().contains("category 'defect'");
 	}
 }

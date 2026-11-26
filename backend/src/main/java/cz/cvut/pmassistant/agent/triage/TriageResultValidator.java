@@ -7,7 +7,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import cz.cvut.pmassistant.agent.FinalAnswerCheck;
 import cz.cvut.pmassistant.tenant.labels.LabelRole;
 import cz.cvut.pmassistant.tenant.labels.LabelSnapshot;
 import cz.cvut.pmassistant.tenant.labels.LabelSnapshot.Entry;
@@ -43,11 +42,6 @@ public final class TriageResultValidator {
 		this.labels = labels;
 		this.collaborators = collaborators;
 		this.knownIssues = knownIssues;
-	}
-
-	/** The check in the form the agent loop takes. */
-	public FinalAnswerCheck asCheck() {
-		return (finalArguments, context) -> problems(TriageResult.parse(finalArguments));
 	}
 
 	/** What is wrong with the result, one sentence each; empty if it is acceptable. */
