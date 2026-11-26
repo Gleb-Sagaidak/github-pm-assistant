@@ -67,6 +67,11 @@ Labels are data of a repository, not configuration: every team has its own schem
 `CATEGORY` (the kind of issue), `PRIORITY` (urgency, ranked), `TOPIC` (area) or `IGNORE`; a label without a role is
 treated as `IGNORE`. Agents use only confirmed roles, so changing roles after the confirmation asks for a new one.
 
+Instead of classifying every label by hand, the team lead can ask a model for a first draft with
+`POST /api/workspaces/{wid}/repositories/{rid}/labels/suggest-roles`. The draft is marked as the model's, roles that a
+person has set are never replaced, and the repository is unconfirmed again: nothing is used until the team lead
+reviews the roles and confirms them. The call is recorded as a run, like every model call.
+
 The user's GitHub token stays in the session (in memory) and is never stored in the database. Agents and the
 executor use the installation's token only. Before a proposal is approved, GitHub is asked again: the user needs at
 least the `triage` role on the repository *now*.
@@ -75,6 +80,41 @@ least the `triage` role on the repository *now*.
 
 All workspaces share one LLM key, so every workspace has a daily token limit and a limit on runs in progress
 (`app.defaults.*` in `application.yml`). A workspace whose installation was removed on GitHub cannot run agents.
+
+## Triage
+
+The triage agent prepares a proposal for one issue: its category, priority, topic labels and a person who could
+take it, each with a reason. It reads the issue, looks for similar ones, checks the labels and the collaborators of
+the repository, and answers with a result that must match a schema built from the repository's own confirmed
+labels and then pass a second check (the labels and the assignee exist, the cited issues are real). A result that
+fails twice is not turned into a proposal. The agent only reads: it changes nothing on GitHub, and a person reviews
+what it proposes.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/workspaces/{wid}/runs/triage` | start a run: `{"repoId": <GitHub id of the repository>, "issueNumber": 12}`; answers `202` with `runId` at once |
+| `GET /api/workspaces/{wid}/runs/{id}` | status (`QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`), the steps, tokens, and the result or the reason it failed |
+
+Asking again for an issue that is already being triaged returns the run in progress (`alreadyRunning: true`). A
+request is refused with `409` if the label roles of the repository are not confirmed or the installation is gone,
+with `429` if the workspace is over its limits (see Limits above), and with `404` for an issue that does not exist; a pull
+request is a `400`. The labels are loaded from GitHub again at the start of every run, and the run keeps them as
+they were then.
+
+The limits of one run are set in `app.triage.limits` (`application.yml`): the number of model calls, the time, the
+tokens, the time of one tool call and the length of one answer. A run that reaches one fails. Slow local models
+may need a longer `max-duration`.
+
+To try it against a real model and the test repository, without the web application:
+
+```powershell
+./mvnw test -Plive -Dtest=TriageLiveTest
+```
+
+It needs the same settings as the other live tests (`LLM_MODEL` and friends, `LIVE_GITHUB_INSTALLATION_ID`,
+`LIVE_GITHUB_REPO`); `LIVE_TRIAGE_ISSUES` lists the issue numbers, `LIVE_TRIAGE_ROLES_FILE` gives the label roles
+(otherwise the model suggests them). It only reads, and prints every step with its tokens and time.
+
 
 ## Development
 
