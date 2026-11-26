@@ -11,4 +11,9 @@ public class RepositoryNotFoundException extends WorkspaceNotFoundException {
 	public RepositoryNotFoundException(UUID repositoryId) {
 		super("Repository " + repositoryId + " not found in this workspace");
 	}
+
+	/** For a repository named by its numeric GitHub id, as the run API does. */
+	public RepositoryNotFoundException(long githubRepoId) {
+		super("Repository " + githubRepoId + " not found in this workspace");
+	}
 }
