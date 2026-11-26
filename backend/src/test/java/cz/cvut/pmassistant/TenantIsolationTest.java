@@ -63,6 +63,7 @@ class TenantIsolationTest {
 	private CurrentUser bob;
 	private UUID workspace;
 	private UUID repository;
+	private UUID run;
 
 	@BeforeEach
 	void adaHasAWorkspaceWithARepositoryAndALabel() {
@@ -80,10 +81,16 @@ class TenantIsolationTest {
 		jdbc.update("""
 				insert into repository_label (id, workspace_repository_id, github_label_id, name, synced_at)
 				values (?, ?, 1, 'bug', ?)""", UUID.randomUUID(), repository, now);
+		run = UUID.randomUUID();
+		jdbc.update("""
+				insert into agent_run (id, workspace_id, agent, trigger_source, status, started_at, model)
+				values (?, ?, 'triage', 'MANUAL', 'COMPLETED', ?, 'm')""", run, workspace, now);
 	}
 
 	@AfterEach
 	void clean() {
+		jdbc.execute("delete from agent_step");
+		jdbc.execute("delete from agent_run");
 		TenantFixtures.clean(jdbc);
 	}
 
@@ -104,13 +111,18 @@ class TenantIsolationTest {
 					continue;
 				}
 				String path = pattern.replace("{wid}", workspace.toString()).replace("{rid}", repository.toString())
-						.replaceAll("\\{[^}]+}", UUID.randomUUID().toString());
+						.replace("{id}", run.toString()).replaceAll("\\{[^}]+}", UUID.randomUUID().toString());
 				for (var method : info.getMethodsCondition().getMethods()) {
 					handlers.add(new String[] { method.name(), path });
 				}
 			}
 		}
 		return handlers;
+	}
+
+	/** Handlers that take a list get an empty list; the one that asks for a triage gets a well-formed request. */
+	private static String bodyFor(String path) {
+		return path.endsWith("/runs/triage") ? "{\"repoId\":4242,\"issueNumber\":1}" : "[]";
 	}
 
 	@Test
@@ -120,7 +132,7 @@ class TenantIsolationTest {
 
 		for (String[] handler : handlers) {
 			mvc.perform(request(HttpMethod.valueOf(handler[0]), handler[1]).with(signedInAs(bob)).with(csrf())
-					.contentType(MediaType.APPLICATION_JSON).content("[]"))
+					.contentType(MediaType.APPLICATION_JSON).content(bodyFor(handler[1])))
 					.andExpect(status().isNotFound());
 		}
 
@@ -153,7 +165,7 @@ class TenantIsolationTest {
 	void withoutSigningInNothingIsReachable() throws Exception {
 		for (String[] handler : workspaceHandlers()) {
 			mvc.perform(request(HttpMethod.valueOf(handler[0]), handler[1]).with(csrf())
-					.contentType(MediaType.APPLICATION_JSON).content("[]"))
+					.contentType(MediaType.APPLICATION_JSON).content(bodyFor(handler[1])))
 					.andExpect(status().is3xxRedirection());
 		}
 	}
