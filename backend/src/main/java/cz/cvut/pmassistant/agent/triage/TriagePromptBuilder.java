@@ -1,12 +1,7 @@
 package cz.cvut.pmassistant.agent.triage;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.stream.Collectors;
 
 import cz.cvut.pmassistant.agent.UntrustedContent;
 import cz.cvut.pmassistant.tenant.labels.LabelSnapshot;
@@ -19,7 +14,7 @@ import cz.cvut.pmassistant.tenant.labels.LabelSnapshot;
  */
 public final class TriagePromptBuilder {
 
-	private static final String TEMPLATE = load("/prompt/triage-system.md");
+	private static final String TEMPLATE = PromptResources.load("/prompt/triage-system.md");
 
 	private TriagePromptBuilder() {
 	}
@@ -60,18 +55,5 @@ public final class TriagePromptBuilder {
 			text.append('\n');
 		}
 		text.append('\n');
-	}
-
-	private static String load(String resource) {
-		try (InputStream stream = TriagePromptBuilder.class.getResourceAsStream(resource)) {
-			if (stream == null) {
-				throw new IllegalStateException("Missing resource " + resource);
-			}
-			// A checkout on Windows may turn line ends into CRLF; the prompt must not depend on that.
-			return new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
-		}
-		catch (IOException e) {
-			throw new UncheckedIOException(e);
-		}
 	}
 }
