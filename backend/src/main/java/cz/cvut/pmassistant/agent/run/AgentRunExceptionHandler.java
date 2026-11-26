@@ -8,8 +8,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import cz.cvut.pmassistant.agent.quota.RunQuotaService.Rejection;
 import cz.cvut.pmassistant.github.http.GitHubApiException;
 
-/** The answers for a run that cannot be started. Unknown workspaces and runs are 404 through the tenant handler. */
-@RestControllerAdvice(assignableTypes = AgentRunController.class)
+/**
+ * The answers for a run that cannot be started or a model call that gave nothing. Unknown workspaces, repositories
+ * and runs are 404 through the tenant handler.
+ */
+@RestControllerAdvice(assignableTypes = { AgentRunController.class, SuggestRolesController.class })
 class AgentRunExceptionHandler {
 
 	/** 429 when the workspace has used its share, 409 when its GitHub installation is gone. */
@@ -34,7 +37,21 @@ class AgentRunExceptionHandler {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
 	}
 
-	/** GitHub could not be asked for the labels or the issue: the run was not started, and may be asked for again. */
+	@ExceptionHandler(SuggestRolesService.NoLabelsException.class)
+	ProblemDetail noLabels(SuggestRolesService.NoLabelsException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+	}
+
+	/** The model is the upstream here: 502, with the run to look at and why it failed. */
+	@ExceptionHandler(RoleSuggestionFailedException.class)
+	ProblemDetail suggestionFailed(RoleSuggestionFailedException e) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, e.getMessage());
+		problem.setProperty("reason", e.reason().name());
+		problem.setProperty("runId", e.runId().toString());
+		return problem;
+	}
+
+	/** GitHub could not be asked for the labels or the issue: nothing was started, and the request may be repeated. */
 	@ExceptionHandler(GitHubApiException.class)
 	ProblemDetail gitHubFailed(GitHubApiException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "GitHub could not be reached: " + e.getMessage());

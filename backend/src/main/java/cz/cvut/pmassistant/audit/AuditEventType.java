@@ -10,5 +10,8 @@ public enum AuditEventType {
 	LABELS_CONFIRMED,
 
 	/** An agent run was refused: quota used up, too many runs, or the installation is gone. */
-	RUN_REJECTED
+	RUN_REJECTED,
+
+	/** A model suggested roles for the labels of a repository; the team lead still has to confirm them. */
+	LABEL_ROLES_SUGGESTED
 }

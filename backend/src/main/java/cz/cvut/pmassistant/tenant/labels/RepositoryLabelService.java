@@ -7,6 +7,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -50,6 +51,15 @@ public class RepositoryLabelService {
 	 * @param priorityRank 1 is the most urgent; required for {@link LabelRole#PRIORITY} and not allowed otherwise
 	 */
 	public record RoleAssignment(UUID labelId, LabelRole role, String definition, Integer priorityRank) {
+	}
+
+	/**
+	 * What came of storing suggested roles.
+	 *
+	 * @param applied how many labels got the role suggested for them
+	 * @param skipped how many suggestions were not used (see {@link #applySuggestions})
+	 */
+	public record Suggested(RepositoryLabels labels, int applied, int skipped) {
 	}
 
 	private final WorkspaceRepoRepository repos;
@@ -124,6 +134,70 @@ public class RepositoryLabelService {
 				.collect(Collectors.toMap(entry -> entry.getKey().name(), Map.Entry::getValue)));
 		audit.record(AuditEvent.of(AuditEventType.LABELS_CONFIRMED, workspace.workspaceId(), user.login(), payload));
 		return view(repo, all);
+	}
+
+	/**
+	 * Stores the roles a model suggested. They are only suggestions: they are marked as the model's, a change
+	 * withdraws the confirmation, and no agent relies on them until the team lead confirms.
+	 * <p>
+	 * A role that a person gave (or that was seeded for development) is never replaced. A suggestion is skipped
+	 * too if its label has gone from GitHub, or if it asks for a priority rank that such a label already holds.
+	 *
+	 * @throws RepositoryNotFoundException if the repository is not connected to this workspace
+	 */
+	@Transactional
+	public Suggested applySuggestions(WorkspaceRef workspace, UUID repositoryId, List<RoleSuggestion> suggestions) {
+		WorkspaceRepo repo = find(workspace, repositoryId);
+		List<RepositoryLabel> all = labels.findByWorkspaceRepositoryId(repo.getId());
+		Map<String, RepositoryLabel> byName = new HashMap<>();
+		all.stream().filter(label -> !label.isRemoved()).forEach(label -> byName.putIfAbsent(lower(label.getName()), label));
+		Set<String> mentioned = new HashSet<>();
+		suggestions.forEach(suggestion -> mentioned.add(lower(suggestion.name())));
+
+		// The ranks that stay as they are: priorities of a person, and priorities the model does not mention now.
+		Set<Integer> taken = new HashSet<>();
+		for (RepositoryLabel label : all) {
+			if (!label.isRemoved() && label.getRole() == LabelRole.PRIORITY
+					&& (isPersonsRole(label) || !mentioned.contains(lower(label.getName())))) {
+				taken.add(label.getPriorityRank());
+			}
+		}
+
+		int applied = 0;
+		int skipped = 0;
+		for (RoleSuggestion suggestion : suggestions) {
+			RepositoryLabel label = byName.get(lower(suggestion.name()));
+			boolean usable = label != null && !isPersonsRole(label);
+			if (usable && suggestion.role() == LabelRole.PRIORITY) {
+				Integer rank = suggestion.priorityRank();
+				usable = rank != null && rank > 0 && taken.add(rank);
+			}
+			if (!usable) {
+				skipped++;
+				continue;
+			}
+			boolean needsDefinition = suggestion.role() == LabelRole.CATEGORY || suggestion.role() == LabelRole.PRIORITY;
+			String definition = !needsDefinition ? null
+					: suggestion.definition() != null && !suggestion.definition().isBlank() ? suggestion.definition().strip()
+							: label.getDescription();
+			label.assign(suggestion.role(), RoleSource.LLM, definition,
+					suggestion.role() == LabelRole.PRIORITY ? suggestion.priorityRank() : null);
+			labels.save(label);
+			applied++;
+		}
+		if (applied > 0) {
+			repo.withdrawLabelConfirmation();
+			repos.save(repo);
+		}
+		return new Suggested(view(repo, all), applied, skipped);
+	}
+
+	private static boolean isPersonsRole(RepositoryLabel label) {
+		return label.getRoleSource() == RoleSource.USER || label.getRoleSource() == RoleSource.DEV_SEED;
+	}
+
+	private static String lower(String text) {
+		return text.toLowerCase(Locale.ROOT);
 	}
 
 	/**

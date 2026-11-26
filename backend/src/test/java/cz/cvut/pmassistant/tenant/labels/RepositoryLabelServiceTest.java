@@ -197,6 +197,88 @@ class RepositoryLabelServiceTest {
 	}
 
 	@Test
+	void suggestedRolesAreStoredAsTheModelsAndTheConfirmationIsWithdrawn() {
+		service.confirm(workspace, pm.getId(), ADA);
+
+		RepositoryLabelService.Suggested stored = service.applySuggestions(workspace, pm.getId(), List.of(
+				new RoleSuggestion("bug", LabelRole.CATEGORY, "Something does not work.", null),
+				new RoleSuggestion("priority: high", LabelRole.PRIORITY, null, 1),
+				new RoleSuggestion("priority: low", LabelRole.PRIORITY, " ", 2),
+				new RoleSuggestion("area: backend", LabelRole.TOPIC, "Ignored for a topic.", null)));
+
+		assertThat(stored.applied()).isEqualTo(4);
+		assertThat(stored.skipped()).isZero();
+		assertThat(stored.labels().confirmed()).isFalse();
+		assertThat(pm.getLabelsConfirmedAt()).isNull();
+		LabelView bugView = view(stored.labels(), "bug");
+		assertThat(bugView.role()).isEqualTo(LabelRole.CATEGORY);
+		assertThat(bugView.roleSource()).isEqualTo(RoleSource.LLM);
+		assertThat(bugView.definition()).isEqualTo("Something does not work.");
+		assertThat(view(stored.labels(), "priority: high").definition()).as("falls back to the description")
+				.isEqualTo("Needs attention this sprint");
+		assertThat(view(stored.labels(), "priority: low").priorityRank()).isEqualTo(2);
+		assertThat(view(stored.labels(), "area: backend").definition()).isNull();
+	}
+
+	@Test
+	void aRoleThatAPersonGaveIsNeverReplacedByASuggestion() {
+		service.assign(workspace, pm.getId(), List.of(role(bug, LabelRole.CATEGORY, "Mine.", null)));
+		backend.assign(LabelRole.TOPIC, RoleSource.DEV_SEED, null, null);
+
+		RepositoryLabelService.Suggested stored = service.applySuggestions(workspace, pm.getId(), List.of(
+				new RoleSuggestion("bug", LabelRole.IGNORE, null, null),
+				new RoleSuggestion("area: backend", LabelRole.IGNORE, null, null),
+				new RoleSuggestion("priority: high", LabelRole.PRIORITY, "Urgent.", 1)));
+
+		assertThat(stored.applied()).isEqualTo(1);
+		assertThat(stored.skipped()).isEqualTo(2);
+		assertThat(bug.getRole()).isEqualTo(LabelRole.CATEGORY);
+		assertThat(bug.getDefinition()).isEqualTo("Mine.");
+		assertThat(backend.getRole()).isEqualTo(LabelRole.TOPIC);
+	}
+
+	@Test
+	void aNewSuggestionReplacesAnEarlierSuggestionButNotARankOfAPerson() {
+		service.applySuggestions(workspace, pm.getId(), List.of(
+				new RoleSuggestion("priority: high", LabelRole.PRIORITY, "Urgent.", 1)));
+		service.assign(workspace, pm.getId(), List.of(role(low, LabelRole.PRIORITY, "Can wait.", 2)));
+
+		RepositoryLabelService.Suggested again = service.applySuggestions(workspace, pm.getId(), List.of(
+				new RoleSuggestion("priority: high", LabelRole.PRIORITY, "Very urgent.", 2),
+				new RoleSuggestion("bug", LabelRole.CATEGORY, "Broken.", null)));
+
+		assertThat(again.applied()).isEqualTo(1);
+		assertThat(again.skipped()).as("rank 2 is the person's").isEqualTo(1);
+		assertThat(high.getDefinition()).as("the earlier suggestion stays").isEqualTo("Urgent.");
+		assertThat(high.getPriorityRank()).isEqualTo(1);
+		assertThat(bug.getRoleSource()).isEqualTo(RoleSource.LLM);
+	}
+
+	@Test
+	void aSuggestionForALabelThatIsGoneOrUnknownOrWithoutARankIsSkipped() {
+		backend.markRemoved(NOW);
+
+		RepositoryLabelService.Suggested stored = service.applySuggestions(workspace, pm.getId(), List.of(
+				new RoleSuggestion("area: backend", LabelRole.TOPIC, null, null),
+				new RoleSuggestion("invented", LabelRole.TOPIC, null, null),
+				new RoleSuggestion("priority: low", LabelRole.PRIORITY, "Can wait.", null),
+				new RoleSuggestion("type/docs", LabelRole.CATEGORY, "Docs.", null)));
+
+		assertThat(stored.applied()).isZero();
+		assertThat(stored.skipped()).isEqualTo(4);
+		assertThat(stored.labels().confirmed()).isFalse();
+		assertThat(foreign.getRole()).as("a label of another repository").isNull();
+	}
+
+	@Test
+	void suggestionsForARepositoryOfAnotherWorkspaceAreNotFound() {
+		WorkspaceRef other = new WorkspaceRef(UUID.randomUUID(), 11, Set.of(), null);
+
+		assertThatThrownBy(() -> service.applySuggestions(other, pm.getId(), List.of()))
+				.isInstanceOf(RepositoryNotFoundException.class);
+	}
+
+	@Test
 	void aSnapshotIsRefusedUntilTheRolesAreConfirmed() {
 		service.assign(workspace, pm.getId(), List.of(role(bug, LabelRole.CATEGORY, null, null)));
 
