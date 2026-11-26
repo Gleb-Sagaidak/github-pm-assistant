@@ -14,16 +14,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import cz.cvut.pmassistant.agent.persistence.PostgresTestConfig;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.audit.persistence.AuditEntry;
 import cz.cvut.pmassistant.audit.persistence.AuditEntryRepository;
 import cz.cvut.pmassistant.audit.persistence.JpaAuditLog;
 import cz.cvut.pmassistant.github.model.Label;
 import cz.cvut.pmassistant.github.model.RepoRef;
 import cz.cvut.pmassistant.tenant.CurrentUser;
-import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService.LabelView;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService.RepositoryLabels;
@@ -124,7 +125,8 @@ class RepositoryLabelServiceTest {
 	void aLabelOfAnotherRepositoryIsRefusedAndNothingChanges() {
 		assertThatThrownBy(() -> service.assign(workspace, pm.getId(),
 				List.of(role(bug, LabelRole.CATEGORY, null, null), role(foreign, LabelRole.CATEGORY, null, null))))
-				.isInstanceOf(LabelRolesInvalidException.class).hasMessageContaining("does not belong");
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST).hasMessageContaining("does not belong");
 
 		assertThat(bug.getRole()).as("all or nothing").isNull();
 		assertThat(foreign.getRole()).isNull();
@@ -134,7 +136,8 @@ class RepositoryLabelServiceTest {
 	void twoPrioritiesWithTheSameRankAreRefused() {
 		assertThatThrownBy(() -> service.assign(workspace, pm.getId(),
 				List.of(role(high, LabelRole.PRIORITY, null, 1), role(low, LabelRole.PRIORITY, null, 1))))
-				.isInstanceOf(LabelRolesInvalidException.class).hasMessageContaining("rank 1");
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST).hasMessageContaining("rank 1");
 	}
 
 	@Test
@@ -142,7 +145,8 @@ class RepositoryLabelServiceTest {
 		service.assign(workspace, pm.getId(), List.of(role(high, LabelRole.PRIORITY, null, 1)));
 
 		assertThatThrownBy(() -> service.assign(workspace, pm.getId(), List.of(role(low, LabelRole.PRIORITY, null, 1))))
-				.isInstanceOf(LabelRolesInvalidException.class).hasMessageContaining("rank 1");
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST).hasMessageContaining("rank 1");
 		service.assign(workspace, pm.getId(), List.of(role(high, LabelRole.TOPIC, null, null),
 				role(low, LabelRole.PRIORITY, null, 1)));
 		assertThat(low.getPriorityRank()).as("a freed rank can be reused").isEqualTo(1);
@@ -151,23 +155,29 @@ class RepositoryLabelServiceTest {
 	@Test
 	void ranksAreRequiredForPrioritiesAndForbiddenForOtherRoles() {
 		assertThatThrownBy(() -> service.assign(workspace, pm.getId(), List.of(role(high, LabelRole.PRIORITY, null, null))))
-				.isInstanceOf(LabelRolesInvalidException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
 		assertThatThrownBy(() -> service.assign(workspace, pm.getId(), List.of(role(high, LabelRole.PRIORITY, null, 0))))
-				.isInstanceOf(LabelRolesInvalidException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
 		assertThatThrownBy(() -> service.assign(workspace, pm.getId(), List.of(role(bug, LabelRole.CATEGORY, null, 1))))
-				.isInstanceOf(LabelRolesInvalidException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
 	}
 
 	@Test
 	void aLabelGivenTwiceOrWithoutARoleOrRemovedFromGitHubIsRefused() {
 		assertThatThrownBy(() -> service.assign(workspace, pm.getId(),
 				List.of(role(bug, LabelRole.CATEGORY, null, null), role(bug, LabelRole.TOPIC, null, null))))
-				.isInstanceOf(LabelRolesInvalidException.class).hasMessageContaining("twice");
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST).hasMessageContaining("twice");
 		assertThatThrownBy(() -> service.assign(workspace, pm.getId(), List.of(role(bug, null, null, null))))
-				.isInstanceOf(LabelRolesInvalidException.class).hasMessageContaining("no role");
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST).hasMessageContaining("no role");
 		backend.markRemoved(NOW);
 		assertThatThrownBy(() -> service.assign(workspace, pm.getId(), List.of(role(backend, LabelRole.TOPIC, null, null))))
-				.isInstanceOf(LabelRolesInvalidException.class).hasMessageContaining("no longer exists");
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST).hasMessageContaining("no longer exists");
 	}
 
 	@Test
@@ -275,7 +285,8 @@ class RepositoryLabelServiceTest {
 		WorkspaceRef other = new WorkspaceRef(UUID.randomUUID(), 11, Set.of(), null);
 
 		assertThatThrownBy(() -> service.applySuggestions(other, pm.getId(), List.of()))
-				.isInstanceOf(RepositoryNotFoundException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 	}
 
 	@Test
@@ -283,7 +294,8 @@ class RepositoryLabelServiceTest {
 		service.assign(workspace, pm.getId(), List.of(role(bug, LabelRole.CATEGORY, null, null)));
 
 		assertThatThrownBy(() -> service.snapshot(workspace, pm.getId()))
-				.isInstanceOf(LabelsNotConfirmedException.class).hasMessageContaining("cvut-team/pm");
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT).hasMessageContaining("cvut-team/pm");
 	}
 
 	@Test
@@ -325,17 +337,21 @@ class RepositoryLabelServiceTest {
 	void aSnapshotOfARepositoryOfAnotherWorkspaceIsNotFound() {
 		WorkspaceRef other = new WorkspaceRef(UUID.randomUUID(), 11, Set.of(), null);
 
-		assertThatThrownBy(() -> service.snapshot(other, pm.getId())).isInstanceOf(RepositoryNotFoundException.class);
+		assertThatThrownBy(() -> service.snapshot(other, pm.getId())).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 	}
 
 	@Test
 	void aRepositoryOfAnotherWorkspaceIsNotFoundForListingAssigningAndConfirming() {
 		WorkspaceRef other = new WorkspaceRef(UUID.randomUUID(), 11, Set.of(), null);
 
-		assertThatThrownBy(() -> service.list(other, pm.getId())).isInstanceOf(RepositoryNotFoundException.class);
+		assertThatThrownBy(() -> service.list(other, pm.getId())).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 		assertThatThrownBy(() -> service.assign(other, pm.getId(), List.of()))
-				.isInstanceOf(RepositoryNotFoundException.class);
-		assertThatThrownBy(() -> service.confirm(other, pm.getId(), ADA)).isInstanceOf(RepositoryNotFoundException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
+		assertThatThrownBy(() -> service.confirm(other, pm.getId(), ADA)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 		assertThat(audit.findByWorkspaceIdOrderByIdAsc(workspaceId)).isEmpty();
 	}
 }

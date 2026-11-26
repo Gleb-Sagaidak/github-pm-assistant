@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.github.GitHubClients;
 import cz.cvut.pmassistant.github.GitHubUserClient;
 import cz.cvut.pmassistant.github.http.GitHubApiException;
@@ -56,11 +57,11 @@ public class OnboardingService {
 	}
 
 	/**
-	 * @throws InstallationNotAccessibleException if the installation is not one of the user's
+	 * @throws ApiException 403 if the installation is not one of the user's
 	 */
 	@Transactional(readOnly = true)
 	public List<RepositoryChoice> repositories(GitHubUserClient user, long installationId) {
-		requireVisible(user, installationId);
+		InstallationService.visible(user.listInstallations(), installationId);
 		List<Repository> visible = user.listInstallationRepositories(installationId);
 		Set<Long> taken = repos.findByGithubRepoIdIn(visible.stream().map(Repository::id).toList()).stream()
 				.map(WorkspaceRepo::getGithubRepoId).collect(Collectors.toSet());
@@ -73,10 +74,10 @@ public class OnboardingService {
 	 * (for example, the installation was not granted the Projects permission) gives an empty list with a reason
 	 * instead of an error, because a workspace works without a board. Temporary failures are not hidden.
 	 *
-	 * @throws InstallationNotAccessibleException if the installation is not one of the user's
+	 * @throws ApiException 403 if the installation is not one of the user's
 	 */
 	public ProjectChoices projects(GitHubUserClient user, long installationId) {
-		Installation installation = requireVisible(user, installationId);
+		Installation installation = InstallationService.visible(user.listInstallations(), installationId);
 		if (!installation.isOrganization()) {
 			return new ProjectChoices(List.of(), "PERSONAL_ACCOUNT");
 		}
@@ -98,10 +99,5 @@ public class OnboardingService {
 			return Unavailable.ALREADY_IN_A_WORKSPACE;
 		}
 		return repo.isMaintainedByUser() ? null : Unavailable.NEEDS_MAINTAIN_ROLE;
-	}
-
-	private static Installation requireVisible(GitHubUserClient user, long installationId) {
-		return user.listInstallations().stream().filter(installation -> installation.id() == installationId)
-				.findFirst().orElseThrow(() -> new InstallationNotAccessibleException(installationId));
 	}
 }

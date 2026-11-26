@@ -14,14 +14,15 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.audit.AuditEvent;
 import cz.cvut.pmassistant.audit.AuditEventType;
 import cz.cvut.pmassistant.audit.AuditLog;
 import cz.cvut.pmassistant.tenant.CurrentUser;
-import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.persistence.WorkspaceRepo;
 import cz.cvut.pmassistant.tenant.persistence.WorkspaceRepoRepository;
@@ -76,7 +77,7 @@ public class RepositoryLabelService {
 	}
 
 	/**
-	 * @throws RepositoryNotFoundException if the repository is not connected to this workspace
+	 * @throws ApiException 404 if the repository is not connected to this workspace
 	 */
 	@Transactional(readOnly = true)
 	public RepositoryLabels list(WorkspaceRef workspace, UUID repositoryId) {
@@ -88,8 +89,8 @@ public class RepositoryLabelService {
 	 * Sets the roles in the request and leaves the other labels as they are. It is all or nothing: if any entry is
 	 * invalid, nothing is changed. A change withdraws the confirmation.
 	 *
-	 * @throws RepositoryNotFoundException if the repository is not connected to this workspace
-	 * @throws LabelRolesInvalidException  if an entry cannot be applied
+	 * @throws ApiException 404 if the repository is not connected to this workspace, 400 if an entry cannot be
+	 *                      applied
 	 */
 	@Transactional
 	public RepositoryLabels assign(WorkspaceRef workspace, UUID repositoryId, List<RoleAssignment> assignments) {
@@ -115,7 +116,7 @@ public class RepositoryLabelService {
 	/**
 	 * Confirms the roles as they are now. Labels without a role are fine: agents treat them like ignored ones.
 	 *
-	 * @throws RepositoryNotFoundException if the repository is not connected to this workspace
+	 * @throws ApiException 404 if the repository is not connected to this workspace
 	 */
 	@Transactional
 	public RepositoryLabels confirm(WorkspaceRef workspace, UUID repositoryId, CurrentUser user) {
@@ -143,7 +144,7 @@ public class RepositoryLabelService {
 	 * A role that a person gave (or that was seeded for development) is never replaced. A suggestion is skipped
 	 * too if its label has gone from GitHub, or if it asks for a priority rank that such a label already holds.
 	 *
-	 * @throws RepositoryNotFoundException if the repository is not connected to this workspace
+	 * @throws ApiException 404 if the repository is not connected to this workspace
 	 */
 	@Transactional
 	public Suggested applySuggestions(WorkspaceRef workspace, UUID repositoryId, List<RoleSuggestion> suggestions) {
@@ -204,14 +205,14 @@ public class RepositoryLabelService {
 	 * The labels an agent run may use, as they are now. A repository whose roles are not confirmed gives nothing:
 	 * agents never work on guessed roles.
 	 *
-	 * @throws RepositoryNotFoundException  if the repository is not connected to this workspace
-	 * @throws LabelsNotConfirmedException  if the team lead has not confirmed the roles
+	 * @throws ApiException 404 if the repository is not connected to this workspace, 409 if the team lead has not
+	 *                      confirmed the roles
 	 */
 	@Transactional(readOnly = true)
 	public LabelSnapshot snapshot(WorkspaceRef workspace, UUID repositoryId) {
 		WorkspaceRepo repo = find(workspace, repositoryId);
 		if (repo.getLabelsConfirmedAt() == null) {
-			throw new LabelsNotConfirmedException(repo.toRepoRef().fullName());
+			throw notConfirmed(repo.toRepoRef().fullName());
 		}
 		List<LabelSnapshot.Entry> entries = labels.findByWorkspaceRepositoryId(repo.getId()).stream()
 				.filter(label -> !label.isRemoved() && label.getRole() != null && label.getRole() != LabelRole.IGNORE)
@@ -234,28 +235,26 @@ public class RepositoryLabelService {
 		for (RoleAssignment assignment : assignments) {
 			RepositoryLabel label = byId.get(assignment.labelId());
 			if (label == null) {
-				throw new LabelRolesInvalidException(
-						"Label " + assignment.labelId() + " does not belong to this repository");
+				throw invalid("Label " + assignment.labelId() + " does not belong to this repository");
 			}
 			if (!seen.add(assignment.labelId())) {
-				throw new LabelRolesInvalidException("Label " + label.getName() + " is given twice");
+				throw invalid("Label " + label.getName() + " is given twice");
 			}
 			if (label.isRemoved()) {
-				throw new LabelRolesInvalidException("Label " + label.getName() + " no longer exists on GitHub");
+				throw invalid("Label " + label.getName() + " no longer exists on GitHub");
 			}
 			if (assignment.role() == null) {
-				throw new LabelRolesInvalidException("Label " + label.getName() + " has no role");
+				throw invalid("Label " + label.getName() + " has no role");
 			}
 			if (assignment.role() == LabelRole.PRIORITY) {
 				if (assignment.priorityRank() == null || assignment.priorityRank() <= 0) {
-					throw new LabelRolesInvalidException(
-							"Priority label " + label.getName() + " needs a rank of 1 or more");
+					throw invalid("Priority label " + label.getName() + " needs a rank of 1 or more");
 				}
 				ranks.put(label.getId(), assignment.priorityRank());
 			}
 			else {
 				if (assignment.priorityRank() != null) {
-					throw new LabelRolesInvalidException("Only a priority label has a rank: " + label.getName());
+					throw invalid("Only a priority label has a rank: " + label.getName());
 				}
 				ranks.remove(label.getId());
 			}
@@ -263,9 +262,20 @@ public class RepositoryLabelService {
 		Set<Integer> used = new HashSet<>();
 		for (Integer rank : ranks.values()) {
 			if (!used.add(rank)) {
-				throw new LabelRolesInvalidException("Priority rank " + rank + " is used by more than one label");
+				throw invalid("Priority rank " + rank + " is used by more than one label");
 			}
 		}
+	}
+
+	/** Roles the team lead sent that cannot be applied; nothing was changed. */
+	private static ApiException invalid(String detail) {
+		return new ApiException(HttpStatus.BAD_REQUEST, detail);
+	}
+
+	/** No agent may work on a repository whose label roles the team lead has not confirmed. */
+	public static ApiException notConfirmed(String repository) {
+		return new ApiException(HttpStatus.CONFLICT,
+				"The label roles of " + repository + " are not confirmed yet: confirm them first");
 	}
 
 	private static String definitionOf(RoleAssignment assignment, RepositoryLabel label) {
@@ -277,9 +287,7 @@ public class RepositoryLabelService {
 	}
 
 	private WorkspaceRepo find(WorkspaceRef workspace, UUID repositoryId) {
-		return repos.findByWorkspaceId(workspace.workspaceId()).stream()
-				.filter(candidate -> candidate.getId().equals(repositoryId)).findFirst()
-				.orElseThrow(() -> new RepositoryNotFoundException(repositoryId));
+		return repos.getInWorkspace(repositoryId, workspace.workspaceId());
 	}
 
 	private static RepositoryLabels view(WorkspaceRepo repo, List<RepositoryLabel> all) {

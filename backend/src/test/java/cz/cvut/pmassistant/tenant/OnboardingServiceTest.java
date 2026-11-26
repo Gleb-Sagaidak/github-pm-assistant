@@ -19,9 +19,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import cz.cvut.pmassistant.agent.persistence.PostgresTestConfig;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.github.GitHubClients;
 import cz.cvut.pmassistant.github.GitHubProjectsReader;
 import cz.cvut.pmassistant.github.GitHubUserClient;
@@ -115,8 +117,10 @@ class OnboardingServiceTest {
 
 	@Test
 	void anInstallationOfSomeoneElseListsNothing() {
-		assertThatThrownBy(() -> onboarding.repositories(user, 99)).isInstanceOf(InstallationNotAccessibleException.class);
-		assertThatThrownBy(() -> onboarding.projects(user, 99)).isInstanceOf(InstallationNotAccessibleException.class);
+		assertThatThrownBy(() -> onboarding.repositories(user, 99)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN);
+		assertThatThrownBy(() -> onboarding.projects(user, 99)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN);
 
 		verify(user, never()).listInstallationRepositories(anyLong());
 	}

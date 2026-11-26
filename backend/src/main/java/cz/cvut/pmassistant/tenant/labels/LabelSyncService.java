@@ -18,10 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.github.GitHubClients;
 import cz.cvut.pmassistant.github.http.GitHubApiException;
 import cz.cvut.pmassistant.github.model.Label;
-import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceCreated;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.persistence.WorkspaceRepo;
@@ -57,14 +57,11 @@ public class LabelSyncService {
 	/**
 	 * Synchronizes one repository of the workspace.
 	 *
-	 * @throws RepositoryNotFoundException if the repository is not connected to this workspace
+	 * @throws ApiException 404 if the repository is not connected to this workspace
 	 */
 	@Transactional
 	public SyncResult syncRepository(WorkspaceRef workspace, UUID repositoryId) {
-		WorkspaceRepo repo = repos.findByWorkspaceId(workspace.workspaceId()).stream()
-				.filter(candidate -> candidate.getId().equals(repositoryId)).findFirst()
-				.orElseThrow(() -> new RepositoryNotFoundException(repositoryId));
-		return sync(workspace.installationId(), repo);
+		return sync(workspace.installationId(), repos.getInWorkspace(repositoryId, workspace.workspaceId()));
 	}
 
 	/** Loads the labels of the repository from GitHub with the installation's token and stores them. */

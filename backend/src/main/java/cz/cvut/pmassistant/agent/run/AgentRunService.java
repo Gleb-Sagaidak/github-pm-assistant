@@ -10,6 +10,7 @@ import java.util.concurrent.RejectedExecutionException;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import cz.cvut.pmassistant.agent.AgentRunRecorder;
@@ -20,6 +21,7 @@ import cz.cvut.pmassistant.agent.quota.RunQuotaService;
 import cz.cvut.pmassistant.agent.triage.IssueSnapshot;
 import cz.cvut.pmassistant.agent.triage.TriageAgentFactory;
 import cz.cvut.pmassistant.agent.triage.TriageTarget;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.config.AppProperties;
 import cz.cvut.pmassistant.github.GitHubClients;
 import cz.cvut.pmassistant.github.GitHubReader;
@@ -28,11 +30,9 @@ import cz.cvut.pmassistant.github.model.Issue;
 import cz.cvut.pmassistant.github.model.RepoRef;
 import cz.cvut.pmassistant.llm.LlmClient;
 import cz.cvut.pmassistant.tenant.CurrentUser;
-import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.labels.LabelSnapshot;
 import cz.cvut.pmassistant.tenant.labels.LabelSyncService;
-import cz.cvut.pmassistant.tenant.labels.LabelsNotConfirmedException;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService;
 import cz.cvut.pmassistant.tenant.persistence.WorkspaceRepo;
 import cz.cvut.pmassistant.tenant.persistence.WorkspaceRepoRepository;
@@ -94,29 +94,24 @@ public class AgentRunService {
 
 	/**
 	 * @param githubRepoId the numeric GitHub id of a repository of the workspace
-	 * @throws RepositoryNotFoundException if the repository is not in the workspace
-	 * @throws LabelsNotConfirmedException if the team lead has not confirmed the label roles
-	 * @throws RunRejectedException        if the quota, the limit of runs or the installation forbids a new run
-	 * @throws IssueNotTriageableException if the issue does not exist or is a pull request
-	 * @throws GitHubApiException          if GitHub could not be asked (labels or issue)
-	 * @throws RunQueueFullException       if too many runs are waiting
+	 * @throws ApiException       404 if the repository is not in the workspace or the issue does not exist, 400 if
+	 *                            the number is a pull request, 409 if the label roles are not confirmed, 409 or 429
+	 *                            if the installation, the quota or the limit of runs forbids a run, 503 if too many
+	 *                            runs are waiting
+	 * @throws GitHubApiException if GitHub could not be asked (labels or issue)
 	 */
 	public Started startTriage(WorkspaceRef workspace, CurrentUser user, long githubRepoId, int issueNumber) {
-		WorkspaceRepo repo = repos.findByWorkspaceId(workspace.workspaceId()).stream()
-				.filter(candidate -> candidate.getGithubRepoId() == githubRepoId).findFirst()
-				.orElseThrow(() -> new RepositoryNotFoundException(githubRepoId));
+		WorkspaceRepo repo = repos.findByGithubRepoIdAndWorkspaceId(githubRepoId, workspace.workspaceId())
+				.orElseThrow(() -> ApiException.notFound("Repository " + githubRepoId + " not found in this workspace"));
 		RepoRef repoRef = repo.toRepoRef();
 		if (repo.getLabelsConfirmedAt() == null) {
-			throw new LabelsNotConfirmedException(repoRef.fullName());
+			throw RepositoryLabelService.notConfirmed(repoRef.fullName());
 		}
 		Optional<AgentRun> running = inProgress(workspace, repoRef, issueNumber);
 		if (running.isPresent()) {
 			return new Started(running.get().getId(), true);
 		}
-		RunQuotaService.Decision decision = quota.checkCanStart(workspace, user.login());
-		if (!decision.allowed()) {
-			throw new RunRejectedException(decision);
-		}
+		quota.checkCanStart(workspace, user.login()).throwIfRejected();
 
 		// Roles may have changed and labels may have been added since the last look: this run uses the labels as
 		// they are now, and keeps them as they are until it ends.
@@ -142,7 +137,7 @@ public class AgentRunService {
 		catch (RejectedExecutionException e) {
 			recorder.finished(context.runId(), AgentRunRecorder.RunFinish.failedBeforeStart(workspace.workspaceId(),
 					clock.instant(), "The queue of runs was full"));
-			throw new RunQueueFullException();
+			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Too many runs are waiting, try again in a few minutes");
 		}
 		return new Started(context.runId(), false);
 	}
@@ -161,12 +156,10 @@ public class AgentRunService {
 			issue = reader.getIssue(repo, issueNumber);
 		}
 		catch (GitHubApiException.NotFound e) {
-			throw new IssueNotTriageableException(IssueNotTriageableException.Reason.NOT_FOUND,
-					"There is no issue #" + issueNumber + " in " + repo.fullName());
+			throw new ApiException(HttpStatus.NOT_FOUND, "There is no issue #" + issueNumber + " in " + repo.fullName());
 		}
 		if (issue.isPullRequest()) {
-			throw new IssueNotTriageableException(IssueNotTriageableException.Reason.PULL_REQUEST,
-					"#" + issueNumber + " is a pull request, not an issue");
+			throw new ApiException(HttpStatus.BAD_REQUEST, "#" + issueNumber + " is a pull request, not an issue");
 		}
 		return IssueSnapshot.from(issue);
 	}

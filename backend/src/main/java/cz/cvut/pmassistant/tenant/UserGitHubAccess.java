@@ -4,12 +4,14 @@ import java.time.Clock;
 import java.time.Instant;
 
 import org.springframework.context.annotation.Lazy;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.stereotype.Component;
 
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.github.GitHubClients;
 import cz.cvut.pmassistant.github.GitHubUserClient;
 
@@ -32,7 +34,8 @@ public class UserGitHubAccess {
 	}
 
 	/**
-	 * @throws UserTokenUnavailableException if the user's token is gone or expired: they must sign in again
+	 * @throws ApiException 401 if the user's token is gone or expired (GitHub App user tokens live eight hours, and a
+	 *                      restart empties the in-memory store): they must sign in again
 	 */
 	public GitHubUserClient clientFor(Authentication authentication) {
 		token(authentication); // fail now, not in the middle of the first request
@@ -41,17 +44,21 @@ public class UserGitHubAccess {
 
 	String token(Authentication authentication) {
 		if (!(authentication instanceof OAuth2AuthenticationToken oauth)) {
-			throw new UserTokenUnavailableException("Not signed in through GitHub");
+			throw signInAgain("Not signed in through GitHub");
 		}
 		OAuth2AuthorizedClient client = authorizedClients
 				.loadAuthorizedClient(oauth.getAuthorizedClientRegistrationId(), oauth.getName());
 		if (client == null) {
-			throw new UserTokenUnavailableException("The GitHub token of this session is gone");
+			throw signInAgain("The GitHub token of this session is gone");
 		}
 		Instant expiresAt = client.getAccessToken().getExpiresAt();
 		if (expiresAt != null && !expiresAt.isAfter(clock.instant())) {
-			throw new UserTokenUnavailableException("The GitHub token of this session has expired");
+			throw signInAgain("The GitHub token of this session has expired");
 		}
 		return client.getAccessToken().getTokenValue();
+	}
+
+	private static ApiException signInAgain(String why) {
+		return new ApiException(HttpStatus.UNAUTHORIZED, "Sign in with GitHub again", why);
 	}
 }

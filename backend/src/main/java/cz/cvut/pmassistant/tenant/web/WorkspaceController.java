@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import cz.cvut.pmassistant.tenant.CurrentUser;
 import cz.cvut.pmassistant.tenant.UserGitHubAccess;
-import cz.cvut.pmassistant.tenant.WorkspaceAccessService;
 import cz.cvut.pmassistant.tenant.WorkspaceService;
 import cz.cvut.pmassistant.tenant.WorkspaceService.CreateWorkspace;
 import cz.cvut.pmassistant.tenant.WorkspaceView;
@@ -34,12 +33,10 @@ class WorkspaceController {
 	}
 
 	private final WorkspaceService workspaces;
-	private final WorkspaceAccessService access;
 	private final UserGitHubAccess userGitHub;
 
-	WorkspaceController(WorkspaceService workspaces, WorkspaceAccessService access, UserGitHubAccess userGitHub) {
+	WorkspaceController(WorkspaceService workspaces, UserGitHubAccess userGitHub) {
 		this.workspaces = workspaces;
-		this.access = access;
 		this.userGitHub = userGitHub;
 	}
 
@@ -57,9 +54,9 @@ class WorkspaceController {
 		return workspaces.listOwnedBy(user.appUserId());
 	}
 
+	/** The owner check has passed in {@link WorkspaceGuard}. */
 	@GetMapping("/api/workspaces/{wid}")
 	WorkspaceView one(@PathVariable UUID wid, CurrentUser user) {
-		access.requireOwned(wid, user);
 		return workspaces.get(wid, user.appUserId());
 	}
 }

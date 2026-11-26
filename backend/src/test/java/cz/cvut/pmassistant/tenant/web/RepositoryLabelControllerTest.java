@@ -28,19 +28,20 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.tenant.CurrentUser;
 import cz.cvut.pmassistant.tenant.WorkspaceAccessService;
-import cz.cvut.pmassistant.tenant.WorkspaceNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.labels.LabelRole;
-import cz.cvut.pmassistant.tenant.labels.LabelRolesInvalidException;
+import cz.cvut.pmassistant.tenant.labels.LabelSyncService;
+import cz.cvut.pmassistant.tenant.labels.LabelSyncService.SyncResult;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService.LabelView;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService.RepositoryLabels;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService.RoleAssignment;
 import cz.cvut.pmassistant.tenant.labels.RoleSource;
 
-/** The label endpoints: owner only, roles in and out as JSON, invalid roles are a 400. */
+/** The label endpoints: owner only, labels and roles in and out as JSON, and the refresh from GitHub. */
 @WebMvcTest(RepositoryLabelController.class)
 @Import(TenantWebConfig.class)
 @ActiveProfiles("test")
@@ -63,6 +64,8 @@ class RepositoryLabelControllerTest {
 	WorkspaceAccessService access;
 	@MockitoBean
 	RepositoryLabelService labels;
+	@MockitoBean
+	LabelSyncService sync;
 
 	@BeforeEach
 	void adaOwnsTheWorkspace() {
@@ -99,16 +102,6 @@ class RepositoryLabelControllerTest {
 	}
 
 	@Test
-	void invalidRolesAreABadRequestWithTheReason() throws Exception {
-		when(labels.assign(any(), any(), any()))
-				.thenThrow(new LabelRolesInvalidException("Priority rank 1 is used by more than one label"));
-
-		mvc.perform(put(URL, WORKSPACE, REPOSITORY).with(ada()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-				.content("[]")).andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.detail").value("Priority rank 1 is used by more than one label"));
-	}
-
-	@Test
 	void theRolesAreConfirmedInTheNameOfTheSignedInUser() throws Exception {
 		when(labels.confirm(REF, REPOSITORY, ADA)).thenReturn(LABELS);
 
@@ -119,18 +112,30 @@ class RepositoryLabelControllerTest {
 	}
 
 	@Test
+	void whatTheSynchronizationChangedIsReturned() throws Exception {
+		when(sync.syncRepository(REF, REPOSITORY)).thenReturn(new SyncResult(3, 1, 0));
+
+		mvc.perform(post(URL + "/sync", WORKSPACE, REPOSITORY).with(ada()).with(csrf())).andExpect(status().isOk())
+				.andExpect(jsonPath("$.added").value(3)).andExpect(jsonPath("$.updated").value(1))
+				.andExpect(jsonPath("$.removed").value(0));
+	}
+
+	@Test
 	void aWorkspaceOfSomeoneElseIsNotFoundForEveryEndpointAndNothingIsTouched() throws Exception {
 		UUID foreign = UUID.randomUUID();
-		when(access.requireOwned(foreign, ADA)).thenThrow(new WorkspaceNotFoundException(foreign));
+		when(access.requireOwned(foreign, ADA)).thenThrow(ApiException.notFound("Workspace of bob"));
 
 		mvc.perform(get(URL, foreign, REPOSITORY).with(ada())).andExpect(status().isNotFound());
 		mvc.perform(put(URL, foreign, REPOSITORY).with(ada()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
 				.content("[]")).andExpect(status().isNotFound());
 		mvc.perform(post(URL + "/confirm", foreign, REPOSITORY).with(ada()).with(csrf()))
 				.andExpect(status().isNotFound());
+		mvc.perform(post(URL + "/sync", foreign, REPOSITORY).with(ada()).with(csrf()))
+				.andExpect(status().isNotFound());
 
 		verify(labels, never()).list(any(), any());
 		verify(labels, never()).assign(any(), any(), any());
 		verify(labels, never()).confirm(any(), any(), any());
+		verify(sync, never()).syncRepository(any(), any());
 	}
 }

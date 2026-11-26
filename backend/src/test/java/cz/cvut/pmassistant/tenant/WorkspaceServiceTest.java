@@ -17,12 +17,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
 import cz.cvut.pmassistant.agent.persistence.PostgresTestConfig;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.audit.persistence.AuditEntry;
 import cz.cvut.pmassistant.audit.persistence.AuditEntryRepository;
 import cz.cvut.pmassistant.audit.persistence.JpaAuditLog;
@@ -34,7 +36,6 @@ import cz.cvut.pmassistant.github.model.ProjectSummary;
 import cz.cvut.pmassistant.github.model.RepoRef;
 import cz.cvut.pmassistant.github.model.Repository;
 import cz.cvut.pmassistant.github.model.User;
-import cz.cvut.pmassistant.tenant.WorkspaceRejectedException.Reason;
 import cz.cvut.pmassistant.tenant.WorkspaceService.CreateWorkspace;
 import cz.cvut.pmassistant.tenant.persistence.AppUser;
 import cz.cvut.pmassistant.tenant.persistence.AppUserRepository;
@@ -155,8 +156,9 @@ class WorkspaceServiceTest {
 		int before = count("workspace");
 
 		assertThatThrownBy(() -> service.create(ada, github, create(11, null, 4243L, 4242L)))
-				.isInstanceOfSatisfying(WorkspaceRejectedException.class,
-						e -> assertThat(e.reason()).isEqualTo(Reason.REPOSITORY_TAKEN));
+				.isInstanceOfSatisfying(ApiException.class,
+						e -> assertThat(e.getBody().getProperties()).containsEntry("reason", "REPOSITORY_TAKEN"))
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
 
 		assertThat(count("workspace")).isEqualTo(before);
 		assertThat(count("workspace_repository")).isEqualTo(1);
@@ -165,8 +167,9 @@ class WorkspaceServiceTest {
 	@Test
 	void aRepositoryTheUserDoesNotMaintainIsRefused() {
 		assertThatThrownBy(() -> service.create(ada, github, create(11, null, 4242L, 4244L)))
-				.isInstanceOfSatisfying(WorkspaceRejectedException.class,
-						e -> assertThat(e.reason()).isEqualTo(Reason.REPOSITORY_NOT_PERMITTED));
+				.isInstanceOfSatisfying(ApiException.class,
+						e -> assertThat(e.getBody().getProperties()).containsEntry("reason", "REPOSITORY_NOT_PERMITTED"))
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN);
 
 		assertThat(count("workspace")).isZero();
 	}
@@ -174,14 +177,16 @@ class WorkspaceServiceTest {
 	@Test
 	void aRepositoryTheUserCannotSeeIsRefusedTheSameWay() {
 		assertThatThrownBy(() -> service.create(ada, github, create(11, null, 9999L)))
-				.isInstanceOfSatisfying(WorkspaceRejectedException.class,
-						e -> assertThat(e.reason()).isEqualTo(Reason.REPOSITORY_NOT_PERMITTED));
+				.isInstanceOfSatisfying(ApiException.class,
+						e -> assertThat(e.getBody().getProperties()).containsEntry("reason", "REPOSITORY_NOT_PERMITTED"))
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN);
 	}
 
 	@Test
 	void anInstallationOfSomeoneElseIsRefused() {
 		assertThatThrownBy(() -> service.create(ada, github, create(99, null, 4242L)))
-				.isInstanceOf(InstallationNotAccessibleException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN);
 
 		assertThat(count("workspace")).isZero();
 	}
@@ -191,8 +196,9 @@ class WorkspaceServiceTest {
 		when(github.listInstallations()).thenReturn(List.of(installation(11, "cvut-team", "Organization", NOW)));
 
 		assertThatThrownBy(() -> service.create(ada, github, create(11, null, 4242L)))
-				.isInstanceOfSatisfying(WorkspaceRejectedException.class,
-						e -> assertThat(e.reason()).isEqualTo(Reason.INSTALLATION_UNUSABLE));
+				.isInstanceOfSatisfying(ApiException.class,
+						e -> assertThat(e.getBody().getProperties()).containsEntry("reason", "INSTALLATION_UNUSABLE"))
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
 	}
 
 	@Test
@@ -212,11 +218,13 @@ class WorkspaceServiceTest {
 		when(boards.listProjects("cvut-team")).thenReturn(List.of(new ProjectSummary("PVT_x", 3, "Sprint board")));
 
 		assertThatThrownBy(() -> service.create(ada, github, create(11, 7, 4242L)))
-				.isInstanceOfSatisfying(WorkspaceRejectedException.class,
-						e -> assertThat(e.reason()).isEqualTo(Reason.PROJECT_NOT_AVAILABLE));
+				.isInstanceOfSatisfying(ApiException.class,
+						e -> assertThat(e.getBody().getProperties()).containsEntry("reason", "PROJECT_NOT_AVAILABLE"))
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
 		assertThatThrownBy(() -> service.create(ada, github, create(12, 1, 5000L)))
-				.isInstanceOfSatisfying(WorkspaceRejectedException.class,
-						e -> assertThat(e.reason()).isEqualTo(Reason.PROJECT_NOT_AVAILABLE));
+				.isInstanceOfSatisfying(ApiException.class,
+						e -> assertThat(e.getBody().getProperties()).containsEntry("reason", "PROJECT_NOT_AVAILABLE"))
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
 	}
 
 	@Test
@@ -233,6 +241,7 @@ class WorkspaceServiceTest {
 		assertThat(service.listOwnedBy(ada.appUserId())).extracting(WorkspaceView::id).containsExactly(mine.id());
 		assertThat(service.get(mine.id(), ada.appUserId()).name()).isEqualTo("Team A");
 		assertThatThrownBy(() -> service.get(bobs.getId(), ada.appUserId()))
-				.isInstanceOf(WorkspaceNotFoundException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 	}
 }

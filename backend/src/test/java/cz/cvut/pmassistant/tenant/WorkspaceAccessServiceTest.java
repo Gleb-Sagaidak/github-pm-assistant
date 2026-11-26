@@ -12,9 +12,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import cz.cvut.pmassistant.agent.persistence.PostgresTestConfig;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.github.model.Installation;
 import cz.cvut.pmassistant.github.model.ProjectRef;
 import cz.cvut.pmassistant.github.model.RepoRef;
@@ -86,7 +88,8 @@ class WorkspaceAccessServiceTest {
 		UUID workspace = workspaceOf(signUp(5001, "ada"));
 		CurrentUser bob = signUp(5002, "bob");
 
-		assertThatThrownBy(() -> access.requireOwned(workspace, bob)).isInstanceOf(WorkspaceNotFoundException.class);
+		assertThatThrownBy(() -> access.requireOwned(workspace, bob)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 	}
 
 	@Test
@@ -94,7 +97,8 @@ class WorkspaceAccessServiceTest {
 		CurrentUser ada = signUp(5001, "ada");
 
 		assertThatThrownBy(() -> access.requireOwned(UUID.randomUUID(), ada))
-				.isInstanceOf(WorkspaceNotFoundException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 	}
 
 	@Test
@@ -104,7 +108,8 @@ class WorkspaceAccessServiceTest {
 		jdbc.update("update workspace set archived_at = now() where id = ?", workspace);
 		em.clear();
 
-		assertThatThrownBy(() -> access.requireOwned(workspace, ada)).isInstanceOf(WorkspaceNotFoundException.class);
+		assertThatThrownBy(() -> access.requireOwned(workspace, ada)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 	}
 
 	@Test

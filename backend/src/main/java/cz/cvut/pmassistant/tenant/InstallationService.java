@@ -4,9 +4,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.github.model.Installation;
 import cz.cvut.pmassistant.tenant.persistence.GitHubInstallation;
 import cz.cvut.pmassistant.tenant.persistence.GitHubInstallationRepository;
@@ -28,12 +30,11 @@ public class InstallationService {
 	 * it is in the list of installations that GitHub itself returned for this user's token.
 	 *
 	 * @param userInstallations what {@code GET /user/installations} returned for the signed-in user
-	 * @throws InstallationNotAccessibleException if the id is not in that list; nothing is stored then
+	 * @throws ApiException 403 if the id is not in that list; nothing is stored then
 	 */
 	@Transactional
 	public GitHubInstallation acceptFromSetup(long githubInstallationId, List<Installation> userInstallations) {
-		Installation visible = userInstallations.stream().filter(candidate -> candidate.id() == githubInstallationId)
-				.findFirst().orElseThrow(() -> new InstallationNotAccessibleException(githubInstallationId));
+		Installation visible = visible(userInstallations, githubInstallationId);
 		Instant now = clock.instant();
 		GitHubInstallation entity = installations.findByGithubInstallationId(githubInstallationId).orElse(null);
 		if (entity == null) {
@@ -43,6 +44,19 @@ public class InstallationService {
 			entity.refresh(visible, now);
 		}
 		return installations.save(entity);
+	}
+
+	/**
+	 * The installation with this id among those GitHub lists for the signed-in user. An installation id comes from a
+	 * URL anyone can edit, so it is never trusted on its own.
+	 *
+	 * @throws ApiException 403 if the user cannot access the installation
+	 */
+	static Installation visible(List<Installation> userInstallations, long githubInstallationId) {
+		return userInstallations.stream().filter(candidate -> candidate.id() == githubInstallationId).findFirst()
+				.orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN,
+						"This installation does not belong to your GitHub account",
+						"Installation " + githubInstallationId + " is not accessible to this user"));
 	}
 
 	/**

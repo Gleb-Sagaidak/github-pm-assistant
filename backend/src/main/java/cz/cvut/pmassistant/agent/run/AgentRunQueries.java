@@ -11,7 +11,7 @@ import cz.cvut.pmassistant.agent.persistence.AgentRunRepository;
 import cz.cvut.pmassistant.agent.persistence.AgentStep;
 import cz.cvut.pmassistant.agent.persistence.AgentStepRepository;
 import cz.cvut.pmassistant.agent.persistence.RunStatus;
-import cz.cvut.pmassistant.tenant.WorkspaceNotFoundException;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 
 /** Reading runs back. A run is found only through the workspace it belongs to. */
@@ -27,12 +27,12 @@ public class AgentRunQueries {
 	}
 
 	/**
-	 * @throws RunNotFoundException if there is no such run in this workspace; a run of another workspace looks the same
+	 * @throws ApiException 404 if there is no such run in this workspace; a run of another workspace looks the same
 	 */
 	@Transactional(readOnly = true)
 	public RunView get(WorkspaceRef workspace, UUID runId) {
 		AgentRun run = runs.findByIdAndWorkspaceId(runId, workspace.workspaceId())
-				.orElseThrow(() -> new RunNotFoundException(runId));
+				.orElseThrow(() -> ApiException.notFound("Run " + runId + " not found in this workspace"));
 		List<RunView.StepView> trace = steps.findStepsOfRun(runId, workspace.workspaceId()).stream()
 				.map(AgentRunQueries::view).toList();
 		RunView.Failure failure = run.getStatus() == RunStatus.FAILED
@@ -46,13 +46,5 @@ public class AgentRunQueries {
 	private static RunView.StepView view(AgentStep step) {
 		return new RunView.StepView(step.getSeq(), step.getType().name(), step.getToolName(), step.getArgs(),
 				step.getOutput(), step.isError(), step.getInputTokens(), step.getOutputTokens(), step.getDurationMs());
-	}
-
-	/** The run does not exist in this workspace. Like a foreign workspace, the answer is 404. */
-	public static class RunNotFoundException extends WorkspaceNotFoundException {
-
-		public RunNotFoundException(UUID runId) {
-			super("Run " + runId + " not found in this workspace");
-		}
 	}
 }

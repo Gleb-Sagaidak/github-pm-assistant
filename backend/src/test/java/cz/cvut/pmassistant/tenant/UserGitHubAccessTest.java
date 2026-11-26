@@ -3,6 +3,7 @@ package cz.cvut.pmassistant.tenant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import cz.cvut.pmassistant.api.ApiException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
@@ -60,7 +62,8 @@ class UserGitHubAccessTest {
 
 	@Test
 	void aGoneTokenMeansSignInAgain() {
-		assertThatThrownBy(() -> access.token(signedIn())).isInstanceOf(UserTokenUnavailableException.class)
+		assertThatThrownBy(() -> access.token(signedIn())).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.UNAUTHORIZED)
 				.hasMessageContaining("gone");
 	}
 
@@ -69,13 +72,15 @@ class UserGitHubAccessTest {
 		OAuth2AuthenticationToken authentication = signedIn();
 		store(authentication, NOW.minusSeconds(1));
 
-		assertThatThrownBy(() -> access.token(authentication)).isInstanceOf(UserTokenUnavailableException.class)
+		assertThatThrownBy(() -> access.token(authentication)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.UNAUTHORIZED)
 				.hasMessageContaining("expired");
 	}
 
 	@Test
 	void anAuthenticationThatIsNotAGitHubSignInHasNoToken() {
 		assertThatThrownBy(() -> access.token(new TestingAuthenticationToken("x", "y")))
-				.isInstanceOf(UserTokenUnavailableException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.UNAUTHORIZED);
 	}
 }

@@ -6,11 +6,13 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.context.annotation.Lazy;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import cz.cvut.pmassistant.agent.quota.RunQuotaService;
 import cz.cvut.pmassistant.agent.triage.LabelRoleSuggester;
 import cz.cvut.pmassistant.agent.triage.LabelUsage;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.audit.AuditEvent;
 import cz.cvut.pmassistant.audit.AuditEventType;
 import cz.cvut.pmassistant.audit.AuditLog;
@@ -18,7 +20,6 @@ import cz.cvut.pmassistant.github.GitHubClients;
 import cz.cvut.pmassistant.github.http.GitHubApiException;
 import cz.cvut.pmassistant.github.model.RepoRef;
 import cz.cvut.pmassistant.tenant.CurrentUser;
-import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.labels.LabelSyncService;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService;
@@ -62,20 +63,15 @@ public class SuggestRolesService {
 	}
 
 	/**
-	 * @throws RepositoryNotFoundException   if the repository is not connected to this workspace
-	 * @throws RunRejectedException          if the quota, the limit of runs or the installation forbids a run
-	 * @throws GitHubApiException            if GitHub could not be asked for the labels or the issues
-	 * @throws NoLabelsException             if the repository has no labels
-	 * @throws RoleSuggestionFailedException if the model gave no usable answer; nothing is changed then
+	 * @throws ApiException       404 if the repository is not connected to this workspace, 409 or 429 if the
+	 *                            installation, the quota or the limit of runs forbids a run, 409 if the repository
+	 *                            has no labels, 502 (with the reason and the id of the run) if the model gave no
+	 *                            usable answer; nothing is changed then
+	 * @throws GitHubApiException if GitHub could not be asked for the labels or the issues
 	 */
 	public Result suggest(WorkspaceRef workspace, CurrentUser user, UUID repositoryId) {
-		WorkspaceRepo repo = repos.findByWorkspaceId(workspace.workspaceId()).stream()
-				.filter(candidate -> candidate.getId().equals(repositoryId)).findFirst()
-				.orElseThrow(() -> new RepositoryNotFoundException(repositoryId));
-		RunQuotaService.Decision decision = quota.checkCanStart(workspace, user.login());
-		if (!decision.allowed()) {
-			throw new RunRejectedException(decision);
-		}
+		WorkspaceRepo repo = repos.getInWorkspace(repositoryId, workspace.workspaceId());
+		quota.checkCanStart(workspace, user.login()).throwIfRejected();
 
 		labelSync.syncRepository(workspace, repositoryId);
 		RepoRef repoRef = repo.toRepoRef();
@@ -86,13 +82,17 @@ public class SuggestRolesService {
 						usage.uses(label.name())))
 				.toList();
 		if (candidates.isEmpty()) {
-			throw new NoLabelsException(repoRef.fullName());
+			throw new ApiException(HttpStatus.CONFLICT,
+					repoRef.fullName() + " has no labels on GitHub, so there are no roles to suggest");
 		}
 
 		LabelRoleSuggester.Outcome outcome = suggester.suggest(workspace, user.appUserId(), repoRef, candidates,
 				usage.sampleSize());
 		if (outcome instanceof LabelRoleSuggester.Outcome.Failed failed) {
-			throw new RoleSuggestionFailedException(failed.runId(), failed.reason(), failed.detail());
+			// The model is the upstream here, so the answer is 502; the run with its steps shows what went wrong.
+			throw new ApiException(HttpStatus.BAD_GATEWAY,
+					"The model did not give usable roles (" + failed.reason() + "): " + failed.detail())
+					.with("reason", failed.reason().name()).with("runId", failed.runId().toString());
 		}
 		LabelRoleSuggester.Outcome.Suggested suggested = (LabelRoleSuggester.Outcome.Suggested) outcome;
 
@@ -101,13 +101,5 @@ public class SuggestRolesService {
 				suggested.runId(), null, null, Map.of("repository", repoRef.fullName(), "applied", stored.applied(),
 						"skipped", stored.skipped())));
 		return new Result(stored.labels(), suggested.runId(), stored.applied(), stored.skipped());
-	}
-
-	/** The repository has no labels, so there is nothing to classify. */
-	public static class NoLabelsException extends RuntimeException {
-
-		public NoLabelsException(String repository) {
-			super(repository + " has no labels on GitHub, so there are no roles to suggest");
-		}
 	}
 }

@@ -13,9 +13,11 @@ import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.audit.AuditEvent;
 import cz.cvut.pmassistant.audit.AuditEventType;
 import cz.cvut.pmassistant.audit.AuditLog;
@@ -24,7 +26,6 @@ import cz.cvut.pmassistant.github.model.ProjectSummary;
 import cz.cvut.pmassistant.github.model.RepoRef;
 import cz.cvut.pmassistant.github.model.Repository;
 import cz.cvut.pmassistant.tenant.OnboardingService.ProjectChoices;
-import cz.cvut.pmassistant.tenant.WorkspaceRejectedException.Reason;
 import cz.cvut.pmassistant.tenant.WorkspaceView.RepositoryView;
 import cz.cvut.pmassistant.tenant.persistence.AccountType;
 import cz.cvut.pmassistant.tenant.persistence.GitHubInstallation;
@@ -46,6 +47,28 @@ public class WorkspaceService {
 	 * @param projectNumber  the board, or null for none
 	 */
 	public record CreateWorkspace(String name, long installationId, List<Long> repoIds, Integer projectNumber) {
+	}
+
+	/** Why a workspace cannot be created as asked. The reason decides the status of the answer and is part of it. */
+	public enum Reason {
+		/** The repository is not visible to the user in this installation, or the user is not a maintainer. */
+		REPOSITORY_NOT_PERMITTED(HttpStatus.FORBIDDEN),
+		/** The repository already belongs to a workspace. */
+		REPOSITORY_TAKEN(HttpStatus.CONFLICT),
+		/** The installation was removed or suspended on GitHub. */
+		INSTALLATION_UNUSABLE(HttpStatus.CONFLICT),
+		/** The board does not exist, or the App cannot read it. */
+		PROJECT_NOT_AVAILABLE(HttpStatus.BAD_REQUEST);
+
+		private final HttpStatus status;
+
+		Reason(HttpStatus status) {
+			this.status = status;
+		}
+
+		ApiException because(String detail) {
+			return new ApiException(status, detail).with("reason", name());
+		}
 	}
 
 	private final WorkspaceRepository workspaces;
@@ -74,16 +97,15 @@ public class WorkspaceService {
 	 * Creates a workspace owned by {@code user}. Everything is checked with what GitHub shows for the user's own
 	 * token, so nobody can connect repositories they do not maintain, and either everything is stored or nothing.
 	 *
-	 * @throws InstallationNotAccessibleException if the installation is not one of the user's
-	 * @throws WorkspaceRejectedException         if a repository, the installation or the board is refused
+	 * @throws ApiException 403 if the installation is not one of the user's; the status of the {@link Reason} if a
+	 *                      repository, the installation or the board is refused
 	 */
 	@Transactional
 	public WorkspaceView create(CurrentUser user, GitHubUserClient userClient, CreateWorkspace command) {
 		GitHubInstallation installation = installationService.acceptFromSetup(command.installationId(),
 				userClient.listInstallations());
 		if (!installation.isUsable()) {
-			throw new WorkspaceRejectedException(Reason.INSTALLATION_UNUSABLE,
-					"The installation was removed or suspended on GitHub");
+			throw Reason.INSTALLATION_UNUSABLE.because("The installation was removed or suspended on GitHub");
 		}
 		List<RepoRef> refs = chooseRepositories(userClient, command);
 		String projectNodeId = command.projectNumber() == null ? null
@@ -100,7 +122,7 @@ public class WorkspaceService {
 		}
 		catch (DataIntegrityViolationException e) {
 			// Another request connected the repository between our check and our write.
-			throw new WorkspaceRejectedException(Reason.REPOSITORY_TAKEN, "A repository is already in a workspace");
+			throw Reason.REPOSITORY_TAKEN.because("A repository is already in a workspace");
 		}
 
 		audit.record(AuditEvent.of(AuditEventType.WORKSPACE_CREATED, workspace.getId(), user.login(),
@@ -117,12 +139,12 @@ public class WorkspaceService {
 	}
 
 	/**
-	 * @throws WorkspaceNotFoundException if the workspace is not this user's
+	 * @throws ApiException 404 if the workspace is not this user's
 	 */
 	@Transactional(readOnly = true)
 	public WorkspaceView get(UUID workspaceId, UUID ownerId) {
 		return workspaces.findByIdAndOwnerId(workspaceId, ownerId).filter(found -> found.getArchivedAt() == null)
-				.map(this::view).orElseThrow(() -> new WorkspaceNotFoundException(workspaceId));
+				.map(this::view).orElseThrow(() -> ApiException.notFound("Workspace " + workspaceId + " not found"));
 	}
 
 	private List<RepoRef> chooseRepositories(GitHubUserClient userClient, CreateWorkspace command) {
@@ -135,29 +157,27 @@ public class WorkspaceService {
 		for (Long id : wanted) {
 			Repository repo = available.get(id);
 			if (repo == null || !repo.isMaintainedByUser()) {
-				throw new WorkspaceRejectedException(Reason.REPOSITORY_NOT_PERMITTED,
-						"Repository " + id + " is not available to you as a maintainer");
+				throw Reason.REPOSITORY_NOT_PERMITTED.because("Repository " + id + " is not available to you as a maintainer");
 			}
 			refs.add(new RepoRef(repo.id(), repo.owner().login(), repo.name()));
 		}
 		if (!repos.findByGithubRepoIdIn(wanted).isEmpty()) {
-			throw new WorkspaceRejectedException(Reason.REPOSITORY_TAKEN, "A repository is already in a workspace");
+			throw Reason.REPOSITORY_TAKEN.because("A repository is already in a workspace");
 		}
 		return refs;
 	}
 
 	private String boardNodeId(GitHubUserClient userClient, GitHubInstallation installation, int number) {
 		if (installation.getAccountType() != AccountType.ORGANIZATION) {
-			throw new WorkspaceRejectedException(Reason.PROJECT_NOT_AVAILABLE,
-					"Boards of a personal account cannot be read");
+			throw Reason.PROJECT_NOT_AVAILABLE.because("Boards of a personal account cannot be read");
 		}
 		ProjectChoices choices = onboarding.projects(userClient, installation.getGithubInstallationId());
 		if (choices.unavailableReason() != null) {
-			throw new WorkspaceRejectedException(Reason.PROJECT_NOT_AVAILABLE, choices.unavailableReason());
+			throw Reason.PROJECT_NOT_AVAILABLE.because(choices.unavailableReason());
 		}
 		return choices.projects().stream().filter(board -> board.number() == number).findFirst()
-				.map(ProjectSummary::nodeId).orElseThrow(() -> new WorkspaceRejectedException(
-						Reason.PROJECT_NOT_AVAILABLE, "Board " + number + " was not found"));
+				.map(ProjectSummary::nodeId)
+				.orElseThrow(() -> Reason.PROJECT_NOT_AVAILABLE.because("Board " + number + " was not found"));
 	}
 
 	private static Map<String, Object> auditPayload(Workspace workspace, CreateWorkspace command,

@@ -1,6 +1,5 @@
 package cz.cvut.pmassistant.agent.run;
 
-import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -31,20 +30,22 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import cz.cvut.pmassistant.agent.quota.RunQuotaService.Decision;
-import cz.cvut.pmassistant.agent.quota.RunQuotaService.Rejection;
-import cz.cvut.pmassistant.github.http.GitHubApiException;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.tenant.CurrentUser;
-import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceAccessService;
-import cz.cvut.pmassistant.tenant.WorkspaceNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
-import cz.cvut.pmassistant.tenant.labels.LabelsNotConfirmedException;
+import cz.cvut.pmassistant.tenant.labels.LabelRole;
+import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService.LabelView;
+import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService.RepositoryLabels;
+import cz.cvut.pmassistant.tenant.labels.RoleSource;
 import cz.cvut.pmassistant.tenant.web.TenantWebConfig;
 
 import tools.jackson.databind.json.JsonMapper;
 
-/** Asking for a triage and following it: the answers for every way a request can go. */
+/**
+ * Running agents over HTTP: what goes in and what comes back. Refusals (quota, unconfirmed labels, a pull request,
+ * ...) are decided and tested in the services; their answers are written out by the one exception handler.
+ */
 @WebMvcTest(AgentRunController.class)
 @Import(TenantWebConfig.class)
 @ActiveProfiles("test")
@@ -52,9 +53,11 @@ class AgentRunControllerTest {
 
 	private static final UUID APP_USER = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
 	private static final UUID WORKSPACE = UUID.fromString("00000000-0000-0000-0000-0000000000b1");
+	private static final UUID REPOSITORY = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
 	private static final UUID RUN = UUID.fromString("00000000-0000-0000-0000-0000000000d1");
 	private static final CurrentUser ADA = new CurrentUser(APP_USER, 5001, "ada");
 	private static final String START = "/api/workspaces/{wid}/runs/triage";
+	private static final String SUGGEST = "/api/workspaces/{wid}/repositories/{rid}/labels/suggest-roles";
 	private static final String BODY = "{\"repoId\":4242,\"issueNumber\":12}";
 	private static final WorkspaceRef REF = new WorkspaceRef(WORKSPACE, 11, Set.of(), null);
 
@@ -66,6 +69,8 @@ class AgentRunControllerTest {
 	AgentRunService runs;
 	@MockitoBean
 	AgentRunQueries queries;
+	@MockitoBean
+	SuggestRolesService suggestions;
 
 	private static RequestPostProcessor ada() {
 		return oauth2Login().attributes(attributes -> {
@@ -102,11 +107,13 @@ class AgentRunControllerTest {
 
 	@Test
 	void aWorkspaceOfSomeoneElseIsNotFoundAndNothingIsStarted() throws Exception {
-		when(access.requireOwned(WORKSPACE, ADA)).thenThrow(new WorkspaceNotFoundException(WORKSPACE));
+		when(access.requireOwned(WORKSPACE, ADA)).thenThrow(ApiException.notFound("Workspace of bob"));
 
 		start(BODY).andExpect(status().isNotFound());
+		mvc.perform(post(SUGGEST, WORKSPACE, REPOSITORY).with(ada()).with(csrf())).andExpect(status().isNotFound());
 
 		verify(runs, never()).startTriage(any(), any(), anyLong(), anyInt());
+		verify(suggestions, never()).suggest(any(), any(), any());
 	}
 
 	@Test
@@ -118,61 +125,8 @@ class AgentRunControllerTest {
 	}
 
 	@Test
-	void aRepositoryOfAnotherWorkspaceIsNotFound() throws Exception {
-		when(runs.startTriage(REF, ADA, 4242, 12)).thenThrow(new RepositoryNotFoundException(4242L));
-
-		start(BODY).andExpect(status().isNotFound());
-	}
-
-	@Test
-	void unconfirmedLabelRolesAreAConflictThatSaysWhatToDo() throws Exception {
-		when(runs.startTriage(REF, ADA, 4242, 12)).thenThrow(new LabelsNotConfirmedException("cvut-team/pm"));
-
-		start(BODY).andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value(
-				containsString("confirm them first")));
-	}
-
-	@Test
-	void aWorkspaceOverItsQuotaOrItsRunLimitIsToldToWaitWithTheReason() throws Exception {
-		when(runs.startTriage(REF, ADA, 4242, 12)).thenThrow(new RunRejectedException(
-				new Decision(Rejection.TOO_MANY_RUNS, "2 runs are already in progress (limit 2)")));
-
-		start(BODY).andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.reason").value("TOO_MANY_RUNS"))
-				.andExpect(jsonPath("$.detail").value("2 runs are already in progress (limit 2)"));
-	}
-
-	@Test
-	void aWorkspaceWhoseInstallationIsGoneIsAConflict() throws Exception {
-		when(runs.startTriage(REF, ADA, 4242, 12)).thenThrow(new RunRejectedException(
-				new Decision(Rejection.INSTALLATION_UNAVAILABLE, "The installation was removed")));
-
-		start(BODY).andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("INSTALLATION_UNAVAILABLE"));
-	}
-
-	@Test
-	void aMissingIssueIsNotFoundAndAPullRequestIsABadRequest() throws Exception {
-		when(runs.startTriage(REF, ADA, 4242, 12)).thenThrow(new IssueNotTriageableException(
-				IssueNotTriageableException.Reason.NOT_FOUND, "There is no issue #12"));
-		when(runs.startTriage(REF, ADA, 4242, 13)).thenThrow(new IssueNotTriageableException(
-				IssueNotTriageableException.Reason.PULL_REQUEST, "#13 is a pull request"));
-
-		start(BODY).andExpect(status().isNotFound());
-		start("{\"repoId\":4242,\"issueNumber\":13}").andExpect(status().isBadRequest());
-	}
-
-	@Test
-	void aFullQueueIsServiceUnavailableAndAGitHubFailureIsABadGateway() throws Exception {
-		when(runs.startTriage(REF, ADA, 4242, 12)).thenThrow(new RunQueueFullException());
-		when(runs.startTriage(REF, ADA, 4242, 13)).thenThrow(
-				new GitHubApiException("boom", "GET", "/repos/x/y/issues/13", 500, "r1", null));
-
-		start(BODY).andExpect(status().isServiceUnavailable());
-		start("{\"repoId\":4242,\"issueNumber\":13}").andExpect(status().isBadGateway());
-	}
-
-	@Test
 	void aRunIsShownWithItsStepsAndItsResult() throws Exception {
-		JsonMapper json = JsonMapper.builder().build();
+		JsonMapper json = JsonMapper.shared();
 		when(queries.get(REF, RUN)).thenReturn(new RunView(RUN, "triage", "COMPLETED", 4242L, 12, "gpt-test",
 				Instant.parse("2026-11-25T10:00:00Z"), Instant.parse("2026-11-25T10:00:20Z"), 3, 900, 120, 0, 0,
 				json.readTree("{\"category\":{\"value\":\"bug\"}}"), null,
@@ -201,10 +155,16 @@ class AgentRunControllerTest {
 	}
 
 	@Test
-	void aRunOfAnotherWorkspaceAndAnUnknownRunAreBothNotFound() throws Exception {
-		when(queries.get(REF, RUN)).thenThrow(new AgentRunQueries.RunNotFoundException(RUN));
+	void theSuggestedRolesAreReturnedWithTheRunAndTheCounts() throws Exception {
+		LabelView bug = new LabelView(UUID.randomUUID(), 1, "bug", "d73a4a", "Broken", LabelRole.CATEGORY,
+				RoleSource.LLM, "Something does not work.", null, false);
+		when(suggestions.suggest(REF, ADA, REPOSITORY)).thenReturn(new SuggestRolesService.Result(
+				new RepositoryLabels(REPOSITORY, "cvut-team/pm", false, Instant.parse("2026-11-25T10:00:00Z"),
+						List.of(bug)), RUN, 1, 0));
 
-		mvc.perform(get("/api/workspaces/{wid}/runs/{id}", WORKSPACE, RUN).with(ada()))
-				.andExpect(status().isNotFound());
+		mvc.perform(post(SUGGEST, WORKSPACE, REPOSITORY).with(ada()).with(csrf())).andExpect(status().isOk())
+				.andExpect(jsonPath("$.runId").value(RUN.toString())).andExpect(jsonPath("$.applied").value(1))
+				.andExpect(jsonPath("$.skipped").value(0)).andExpect(jsonPath("$.labels.confirmed").value(false))
+				.andExpect(jsonPath("$.labels.labels[0].roleSource").value("LLM"));
 	}
 }

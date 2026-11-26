@@ -19,16 +19,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import cz.cvut.pmassistant.agent.persistence.PostgresTestConfig;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.github.GitHubClients;
 import cz.cvut.pmassistant.github.GitHubReader;
 import cz.cvut.pmassistant.github.http.GitHubApiException;
 import cz.cvut.pmassistant.github.model.Label;
 import cz.cvut.pmassistant.github.model.RepoRef;
-import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.labels.LabelSyncService.SyncResult;
 import cz.cvut.pmassistant.tenant.persistence.TenantFixtures;
@@ -162,7 +163,8 @@ class LabelSyncServiceTest {
 	void aRepositoryOfAnotherWorkspaceCannotBeSynchronized() {
 		WorkspaceRef other = new WorkspaceRef(UUID.randomUUID(), INSTALLATION, Set.of(), null);
 
-		assertThatThrownBy(() -> sync.syncRepository(other, pm.getId())).isInstanceOf(RepositoryNotFoundException.class);
+		assertThatThrownBy(() -> sync.syncRepository(other, pm.getId())).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 
 		verify(clients, never()).readerFor(anyLong());
 	}

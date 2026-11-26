@@ -12,42 +12,45 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import cz.cvut.pmassistant.tenant.CurrentUser;
-import cz.cvut.pmassistant.tenant.WorkspaceAccessService;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
+import cz.cvut.pmassistant.tenant.labels.LabelSyncService;
+import cz.cvut.pmassistant.tenant.labels.LabelSyncService.SyncResult;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService.RepositoryLabels;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService.RoleAssignment;
 
-/** The labels of a connected repository, their roles, and the confirmation of the roles. */
+/** The labels of a connected repository: refreshing them from GitHub, their roles, and confirming the roles. */
 @RestController
 @RequestMapping("/api/workspaces/{wid}/repositories/{rid}/labels")
 class RepositoryLabelController {
 
-	private final WorkspaceAccessService access;
 	private final RepositoryLabelService labels;
+	private final LabelSyncService sync;
 
-	RepositoryLabelController(WorkspaceAccessService access, RepositoryLabelService labels) {
-		this.access = access;
+	RepositoryLabelController(RepositoryLabelService labels, LabelSyncService sync) {
 		this.labels = labels;
+		this.sync = sync;
 	}
 
 	@GetMapping
-	RepositoryLabels list(@PathVariable UUID wid, @PathVariable UUID rid, CurrentUser user) {
-		WorkspaceRef workspace = access.requireOwned(wid, user);
+	RepositoryLabels list(WorkspaceRef workspace, @PathVariable UUID rid) {
 		return labels.list(workspace, rid);
 	}
 
 	/** Sets the roles of the labels in the body; the others stay as they are. */
 	@PutMapping
-	RepositoryLabels assign(@PathVariable UUID wid, @PathVariable UUID rid, @RequestBody List<RoleAssignment> roles,
-			CurrentUser user) {
-		WorkspaceRef workspace = access.requireOwned(wid, user);
+	RepositoryLabels assign(WorkspaceRef workspace, @PathVariable UUID rid, @RequestBody List<RoleAssignment> roles) {
 		return labels.assign(workspace, rid, roles);
 	}
 
 	@PostMapping("/confirm")
-	RepositoryLabels confirm(@PathVariable UUID wid, @PathVariable UUID rid, CurrentUser user) {
-		WorkspaceRef workspace = access.requireOwned(wid, user);
+	RepositoryLabels confirm(WorkspaceRef workspace, @PathVariable UUID rid, CurrentUser user) {
 		return labels.confirm(workspace, rid, user);
+	}
+
+	/** The "refresh labels" button: what the synchronization with GitHub changed. */
+	@PostMapping("/sync")
+	SyncResult sync(WorkspaceRef workspace, @PathVariable UUID rid) {
+		return sync.syncRepository(workspace, rid);
 	}
 }

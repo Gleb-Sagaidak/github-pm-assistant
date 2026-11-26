@@ -12,9 +12,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import cz.cvut.pmassistant.agent.persistence.PostgresTestConfig;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.github.model.Installation;
 import cz.cvut.pmassistant.tenant.persistence.GitHubInstallation;
 
@@ -58,9 +60,11 @@ class InstallationServiceTest {
 	@Test
 	void anIdThatTheUserCannotSeeIsRefusedAndNothingIsStored() {
 		assertThatThrownBy(() -> service.acceptFromSetup(99, List.of(installation(11, "cvut-team", null))))
-				.isInstanceOf(InstallationNotAccessibleException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN);
 		assertThatThrownBy(() -> service.acceptFromSetup(11, List.of()))
-				.isInstanceOf(InstallationNotAccessibleException.class);
+				.isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN);
 
 		assertThat(stored()).isZero();
 	}

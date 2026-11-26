@@ -29,6 +29,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,10 +43,10 @@ import cz.cvut.pmassistant.agent.persistence.JpaAgentRunRecorder;
 import cz.cvut.pmassistant.agent.persistence.PostgresTestConfig;
 import cz.cvut.pmassistant.agent.persistence.RunStatus;
 import cz.cvut.pmassistant.agent.quota.RunQuotaService;
-import cz.cvut.pmassistant.agent.quota.RunQuotaService.Rejection;
 import cz.cvut.pmassistant.agent.run.AgentRunService.Started;
 import cz.cvut.pmassistant.agent.triage.TriageAgentFactory;
 import cz.cvut.pmassistant.agent.triage.TriageTestSupport;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.audit.persistence.AuditEntryRepository;
 import cz.cvut.pmassistant.audit.persistence.JpaAuditLog;
 import cz.cvut.pmassistant.config.AppProperties;
@@ -61,11 +62,9 @@ import cz.cvut.pmassistant.llm.model.LlmRequest;
 import cz.cvut.pmassistant.llm.model.LlmResponse;
 import cz.cvut.pmassistant.llm.model.Usage;
 import cz.cvut.pmassistant.tenant.CurrentUser;
-import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.labels.LabelRole;
 import cz.cvut.pmassistant.tenant.labels.LabelSyncService;
-import cz.cvut.pmassistant.tenant.labels.LabelsNotConfirmedException;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabel;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelRepository;
 import cz.cvut.pmassistant.tenant.labels.RepositoryLabelService;
@@ -354,16 +353,16 @@ class AgentRunServiceTest {
 		repo.withdrawLabelConfirmation();
 		repos.save(repo);
 
-		assertThatThrownBy(() -> service.startTriage(workspace, ada, 4242, 12))
-				.isInstanceOf(LabelsNotConfirmedException.class).hasMessageContaining("cvut-team/pm");
+		assertThatThrownBy(() -> service.startTriage(workspace, ada, 4242, 12)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT).hasMessageContaining("cvut-team/pm");
 		assertThat(runCount()).isZero();
 		verifyNoInteractions(reader);
 	}
 
 	@Test
 	void aRepositoryThatIsNotInTheWorkspaceIsNotFound() {
-		assertThatThrownBy(() -> service.startTriage(workspace, ada, 9999, 12))
-				.isInstanceOf(RepositoryNotFoundException.class);
+		assertThatThrownBy(() -> service.startTriage(workspace, ada, 9999, 12)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 		assertThat(runCount()).isZero();
 	}
 
@@ -377,9 +376,9 @@ class AgentRunServiceTest {
 		}
 
 		assertThatThrownBy(() -> service.startTriage(workspace, ada, 4242, 12))
-				.isInstanceOfSatisfying(RunRejectedException.class,
-						e -> assertThat(e.rejection()).isEqualTo(Rejection.TOO_MANY_RUNS))
-				.hasMessageContaining("2 runs");
+				.isInstanceOfSatisfying(ApiException.class,
+						e -> assertThat(e.getBody().getProperties()).containsEntry("reason", "TOO_MANY_RUNS"))
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.TOO_MANY_REQUESTS).hasMessageContaining("2 runs");
 		assertThat(runCount()).isEqualTo(2);
 		assertThat(audit.findByWorkspaceIdOrderByIdAsc(workspaceId)).singleElement()
 				.satisfies(entry -> assertThat(entry.getType()).isEqualTo("RUN_REJECTED"));
@@ -390,12 +389,10 @@ class AgentRunServiceTest {
 		when(reader.getIssue(REPO, 7)).thenReturn(TriageTestSupport.pullRequest(7));
 		when(reader.getIssue(REPO, 99)).thenThrow(new GitHubApiException.NotFound("Not Found", "GET", "/issues/99", "r"));
 
-		assertThatThrownBy(() -> service.startTriage(workspace, ada, 4242, 7))
-				.isInstanceOfSatisfying(IssueNotTriageableException.class,
-						e -> assertThat(e.reason()).isEqualTo(IssueNotTriageableException.Reason.PULL_REQUEST));
-		assertThatThrownBy(() -> service.startTriage(workspace, ada, 4242, 99))
-				.isInstanceOfSatisfying(IssueNotTriageableException.class,
-						e -> assertThat(e.reason()).isEqualTo(IssueNotTriageableException.Reason.NOT_FOUND));
+		assertThatThrownBy(() -> service.startTriage(workspace, ada, 4242, 7)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST).hasMessageContaining("pull request");
+		assertThatThrownBy(() -> service.startTriage(workspace, ada, 4242, 99)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND).hasMessageContaining("no issue #99");
 		assertThat(runCount()).isZero();
 	}
 
@@ -403,7 +400,8 @@ class AgentRunServiceTest {
 	void whenNoWorkerCanTakeTheRunItIsMarkedFailedAndTheCallerToldSo() {
 		executor.reject = true;
 
-		assertThatThrownBy(() -> service.startTriage(workspace, ada, 4242, 12)).isInstanceOf(RunQueueFullException.class);
+		assertThatThrownBy(() -> service.startTriage(workspace, ada, 4242, 12)).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.SERVICE_UNAVAILABLE);
 
 		AgentRun run = runs.findByWorkspaceIdOrderByStartedAtDesc(workspaceId, PageRequest.of(0, 5))
 				.get(0);

@@ -5,10 +5,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import cz.cvut.pmassistant.agent.persistence.AgentRunRepository;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.audit.AuditEvent;
 import cz.cvut.pmassistant.audit.AuditEventType;
 import cz.cvut.pmassistant.audit.AuditLog;
@@ -26,14 +28,20 @@ import cz.cvut.pmassistant.tenant.persistence.GitHubInstallationRepository;
 @Service
 public class RunQuotaService {
 
-	/** Why a run is refused. */
+	/** Why a run is refused, and the status of the answer: 409 when the installation is gone, 429 for a limit. */
 	public enum Rejection {
 		/** The installation was removed or suspended on GitHub. */
-		INSTALLATION_UNAVAILABLE,
+		INSTALLATION_UNAVAILABLE(HttpStatus.CONFLICT),
 		/** The workspace already has the most runs it may have in progress. */
-		TOO_MANY_RUNS,
+		TOO_MANY_RUNS(HttpStatus.TOO_MANY_REQUESTS),
 		/** The runs of the last 24 hours have used the daily token limit. */
-		DAILY_TOKEN_QUOTA_EXCEEDED
+		DAILY_TOKEN_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS);
+
+		private final HttpStatus status;
+
+		Rejection(HttpStatus status) {
+			this.status = status;
+		}
 	}
 
 	/** The outcome of a check; {@code rejection} is null when the run may start. */
@@ -43,6 +51,13 @@ public class RunQuotaService {
 
 		public boolean allowed() {
 			return rejection == null;
+		}
+
+		/** @throws ApiException with the status of the rejection and the reason, if the run may not start */
+		public void throwIfRejected() {
+			if (rejection != null) {
+				throw new ApiException(rejection.status, detail).with("reason", rejection.name());
+			}
 		}
 	}
 

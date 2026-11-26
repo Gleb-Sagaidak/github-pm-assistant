@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,9 +32,9 @@ import cz.cvut.pmassistant.agent.FailureReason;
 import cz.cvut.pmassistant.agent.persistence.JpaAgentRunRecorder;
 import cz.cvut.pmassistant.agent.persistence.PostgresTestConfig;
 import cz.cvut.pmassistant.agent.quota.RunQuotaService;
-import cz.cvut.pmassistant.agent.quota.RunQuotaService.Rejection;
 import cz.cvut.pmassistant.agent.triage.LabelRoleSuggester;
 import cz.cvut.pmassistant.agent.triage.TriageTestSupport;
+import cz.cvut.pmassistant.api.ApiException;
 import cz.cvut.pmassistant.audit.persistence.AuditEntry;
 import cz.cvut.pmassistant.audit.persistence.AuditEntryRepository;
 import cz.cvut.pmassistant.audit.persistence.JpaAuditLog;
@@ -46,7 +47,6 @@ import cz.cvut.pmassistant.llm.model.ContentPart;
 import cz.cvut.pmassistant.llm.model.LlmResponse;
 import cz.cvut.pmassistant.llm.model.Usage;
 import cz.cvut.pmassistant.tenant.CurrentUser;
-import cz.cvut.pmassistant.tenant.RepositoryNotFoundException;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.labels.LabelRole;
 import cz.cvut.pmassistant.tenant.labels.LabelSyncService;
@@ -237,8 +237,9 @@ class SuggestRolesServiceTest {
 		llm.delegate = scripted;
 
 		assertThatThrownBy(() -> service.suggest(workspace, ada, repo.getId()))
-				.isInstanceOfSatisfying(RunRejectedException.class,
-						e -> assertThat(e.rejection()).isEqualTo(Rejection.TOO_MANY_RUNS));
+				.isInstanceOfSatisfying(ApiException.class,
+						e -> assertThat(e.getBody().getProperties()).containsEntry("reason", "TOO_MANY_RUNS"))
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.TOO_MANY_REQUESTS);
 
 		assertThat(scripted.callCount()).isZero();
 		assertThat(runCount()).isEqualTo(2);
@@ -250,10 +251,11 @@ class SuggestRolesServiceTest {
 		llm.delegate = ScriptedLlmClient.of(answer(goodEntries().subList(0, 3)), answer(goodEntries().subList(0, 4)));
 
 		assertThatThrownBy(() -> service.suggest(workspace, ada, repo.getId()))
-				.isInstanceOfSatisfying(RoleSuggestionFailedException.class, e -> {
-					assertThat(e.reason()).isEqualTo(FailureReason.INVALID_FINAL_ANSWER);
-					assertThat(jdbc.queryForObject("select status from agent_run where id = ?", String.class, e.runId()))
-							.isEqualTo("FAILED");
+				.isInstanceOfSatisfying(ApiException.class, e -> {
+					assertThat(e.getStatusCode()).as("the model is the upstream").isEqualTo(HttpStatus.BAD_GATEWAY);
+					assertThat(e.getBody().getProperties()).containsEntry("reason", FailureReason.INVALID_FINAL_ANSWER.name());
+					assertThat(jdbc.queryForObject("select status from agent_run where id = ?", String.class,
+							UUID.fromString((String) e.getBody().getProperties().get("runId")))).isEqualTo("FAILED");
 				});
 
 		assertThat(stored("bug").getRole()).isNull();
@@ -265,8 +267,8 @@ class SuggestRolesServiceTest {
 	void aRepositoryWithoutLabelsHasNothingToSuggest() {
 		onGitHub.clear();
 
-		assertThatThrownBy(() -> service.suggest(workspace, ada, repo.getId()))
-				.isInstanceOf(SuggestRolesService.NoLabelsException.class);
+		assertThatThrownBy(() -> service.suggest(workspace, ada, repo.getId())).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT).hasMessageContaining("no labels");
 
 		assertThat(runCount()).isZero();
 	}
@@ -275,7 +277,8 @@ class SuggestRolesServiceTest {
 	void aRepositoryOfAnotherWorkspaceIsNotFound() {
 		WorkspaceRef other = new WorkspaceRef(UUID.randomUUID(), 11, Set.of(), null);
 
-		assertThatThrownBy(() -> service.suggest(other, ada, repo.getId())).isInstanceOf(RepositoryNotFoundException.class);
+		assertThatThrownBy(() -> service.suggest(other, ada, repo.getId())).isInstanceOf(ApiException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
 
 		assertThat(runCount()).isZero();
 	}

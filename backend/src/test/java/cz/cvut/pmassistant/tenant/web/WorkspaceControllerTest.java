@@ -31,9 +31,6 @@ import cz.cvut.pmassistant.github.GitHubUserClient;
 import cz.cvut.pmassistant.tenant.CurrentUser;
 import cz.cvut.pmassistant.tenant.UserGitHubAccess;
 import cz.cvut.pmassistant.tenant.WorkspaceAccessService;
-import cz.cvut.pmassistant.tenant.WorkspaceNotFoundException;
-import cz.cvut.pmassistant.tenant.WorkspaceRejectedException;
-import cz.cvut.pmassistant.tenant.WorkspaceRejectedException.Reason;
 import cz.cvut.pmassistant.tenant.WorkspaceService;
 import cz.cvut.pmassistant.tenant.WorkspaceService.CreateWorkspace;
 import cz.cvut.pmassistant.tenant.WorkspaceView;
@@ -99,15 +96,6 @@ class WorkspaceControllerTest {
 	}
 
 	@Test
-	void aRefusalShowsItsReason() throws Exception {
-		when(workspaces.create(any(), any(), any())).thenThrow(
-				new WorkspaceRejectedException(Reason.REPOSITORY_TAKEN, "A repository is already in a workspace"));
-
-		mvc.perform(post("/api/workspaces").with(ada()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-				.content(BODY)).andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("REPOSITORY_TAKEN"));
-	}
-
-	@Test
 	void creatingWithoutTheCsrfTokenIsForbidden() throws Exception {
 		mvc.perform(post("/api/workspaces").with(ada()).contentType(MediaType.APPLICATION_JSON).content(BODY))
 				.andExpect(status().isForbidden());
@@ -119,13 +107,6 @@ class WorkspaceControllerTest {
 
 		mvc.perform(get("/api/workspaces").with(ada())).andExpect(status().isOk())
 				.andExpect(jsonPath("$[0].id").value(WORKSPACE.toString()));
-	}
-
-	@Test
-	void aWorkspaceOfSomeoneElseIsNotFound() throws Exception {
-		when(access.requireOwned(WORKSPACE, ADA)).thenThrow(new WorkspaceNotFoundException(WORKSPACE));
-
-		mvc.perform(get("/api/workspaces/{wid}", WORKSPACE).with(ada())).andExpect(status().isNotFound());
 	}
 
 	@Test
