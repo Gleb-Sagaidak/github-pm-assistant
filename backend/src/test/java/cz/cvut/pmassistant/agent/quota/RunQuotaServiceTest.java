@@ -129,6 +129,14 @@ class RunQuotaServiceTest {
 	}
 
 	@Test
+	void queuedRunsCountAsInProgressSoABurstOfRequestsCannotPassTheLimit() {
+		run(workspaceId, "QUEUED", NOW.minus(Duration.ofSeconds(20)), 0, 0);
+		run(workspaceId, "QUEUED", NOW.minus(Duration.ofSeconds(10)), 0, 0);
+
+		assertThat(quota.checkCanStart(workspace, "ada").rejection()).isEqualTo(Rejection.TOO_MANY_RUNS);
+	}
+
+	@Test
 	void finishedRunsAndRunsTakenForDeadDoNotBlockNewOnes() {
 		run(workspaceId, "COMPLETED", NOW.minus(Duration.ofMinutes(2)), 0, 0);
 		run(workspaceId, "RUNNING", NOW.minus(Duration.ofMinutes(16)), 0, 0);

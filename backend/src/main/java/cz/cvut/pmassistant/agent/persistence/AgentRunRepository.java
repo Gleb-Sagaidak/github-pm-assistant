@@ -30,10 +30,29 @@ public interface AgentRunRepository extends Repository<AgentRun, UUID> {
 			where r.workspaceId = :workspaceId and r.startedAt >= :since""")
 	long sumTokensSince(@Param("workspaceId") UUID workspaceId, @Param("since") Instant since);
 
-	/** How many of the workspace's runs are marked running and started at or after {@code since}. */
+	/**
+	 * How many of the workspace's runs are in progress, queued or running, and started at or after {@code since}.
+	 * Queued runs count too: otherwise a burst of requests would all pass the limit before the first one starts.
+	 */
 	@Query("""
 			select count(r) from AgentRun r
-			where r.workspaceId = :workspaceId and r.status = cz.cvut.pmassistant.agent.persistence.RunStatus.RUNNING
+			where r.workspaceId = :workspaceId and r.status in (cz.cvut.pmassistant.agent.persistence.RunStatus.QUEUED,
+			cz.cvut.pmassistant.agent.persistence.RunStatus.RUNNING)
 			and r.startedAt >= :since""")
-	long countRunningSince(@Param("workspaceId") UUID workspaceId, @Param("since") Instant since);
+	long countInProgressSince(@Param("workspaceId") UUID workspaceId, @Param("since") Instant since);
+
+	/**
+	 * Runs of one agent on one issue that are queued or running and started at or after {@code since}, newest
+	 * first. Page with a size of one to get the latest.
+	 */
+	@Query("""
+			select r from AgentRun r
+			where r.workspaceId = :workspaceId and r.githubRepoId = :githubRepoId and r.issueNumber = :issueNumber
+			and r.agent = :agent and r.startedAt >= :since
+			and r.status in (cz.cvut.pmassistant.agent.persistence.RunStatus.QUEUED,
+			cz.cvut.pmassistant.agent.persistence.RunStatus.RUNNING)
+			order by r.startedAt desc""")
+	List<AgentRun> findInProgressForIssue(@Param("workspaceId") UUID workspaceId,
+			@Param("githubRepoId") long githubRepoId, @Param("issueNumber") int issueNumber,
+			@Param("agent") String agent, @Param("since") Instant since, Pageable pageable);
 }

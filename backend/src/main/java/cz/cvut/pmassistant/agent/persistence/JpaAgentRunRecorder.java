@@ -1,6 +1,7 @@
 package cz.cvut.pmassistant.agent.persistence;
 
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -30,7 +31,16 @@ public class JpaAgentRunRecorder implements AgentRunRecorder {
 	@Override
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public void started(RunStart start) {
-		runs.save(AgentRun.started(start));
+		// A run the API has queued already has its row: the loop only moves it from queued to running.
+		Optional<AgentRun> queued = runs.findByIdAndWorkspaceId(start.runId(), start.workspaceId())
+				.filter(run -> run.getStatus() == RunStatus.QUEUED);
+		if (queued.isPresent()) {
+			queued.get().markRunning(start);
+			runs.save(queued.get());
+		}
+		else {
+			runs.save(AgentRun.started(start));
+		}
 	}
 
 	@Override

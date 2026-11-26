@@ -32,6 +32,10 @@ public class AgentRun {
 	@Column(name = "github_repo_id")
 	private Long githubRepoId;
 
+	/** The issue a triage run is about; null for runs that are not about one issue. */
+	@Column(name = "issue_number")
+	private Integer issueNumber;
+
 	@Column(name = "triggered_by")
 	private UUID triggeredBy;
 
@@ -103,6 +107,27 @@ public class AgentRun {
 		return run;
 	}
 
+	/**
+	 * A run that was accepted and waits for a worker. The model is the one the run will use; the start time is
+	 * when it was queued until the loop really starts.
+	 */
+	public static AgentRun queued(AgentRunRecorder.RunStart start, Integer issueNumber) {
+		AgentRun run = started(start);
+		run.status = RunStatus.QUEUED;
+		run.issueNumber = issueNumber;
+		return run;
+	}
+
+	/** The loop has started: a queued run is running now, from this moment on. */
+	public void markRunning(AgentRunRecorder.RunStart start) {
+		this.status = RunStatus.RUNNING;
+		this.startedAt = start.startedAt();
+		this.model = start.model();
+		if (start.input() != null) {
+			this.input = start.input();
+		}
+	}
+
 	/** Records how the run ended; a failed run keeps its reason and has no final output. */
 	public void finish(AgentRunRecorder.RunFinish finish) {
 		this.finishedAt = finish.finishedAt();
@@ -132,6 +157,10 @@ public class AgentRun {
 
 	public Long getGithubRepoId() {
 		return githubRepoId;
+	}
+
+	public Integer getIssueNumber() {
+		return issueNumber;
 	}
 
 	public UUID getTriggeredBy() {

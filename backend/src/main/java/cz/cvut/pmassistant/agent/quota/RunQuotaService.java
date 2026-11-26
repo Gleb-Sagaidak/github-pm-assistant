@@ -84,7 +84,7 @@ public class RunQuotaService {
 					"The GitHub installation of this workspace was removed or suspended");
 		}
 		Instant now = clock.instant();
-		long running = runs.countRunningSince(workspace.workspaceId(), now.minus(limits.staleRunAfter()));
+		long running = runs.countInProgressSince(workspace.workspaceId(), now.minus(limits.staleRunAfter()));
 		if (running >= limits.maxConcurrentRuns()) {
 			return new Decision(Rejection.TOO_MANY_RUNS,
 					running + " runs are already in progress (limit " + limits.maxConcurrentRuns() + ")");

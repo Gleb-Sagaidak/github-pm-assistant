@@ -135,6 +135,75 @@ class AgentRunPersistenceTest {
 		assertThat(tables).isEqualTo(2);
 	}
 
+	private AgentRunRecorder.RunStart startOf(UUID runId, Instant at) {
+		return new AgentRunRecorder.RunStart(runId, WORKSPACE, 4242L, null, "triage", "MANUAL",
+				json("{\"issueNumber\":12}"), "gpt-test", at);
+	}
+
+	private UUID queue(int issueNumber, Instant at) {
+		UUID runId = UUID.randomUUID();
+		AgentRunRecorder.RunStart start = new AgentRunRecorder.RunStart(runId, WORKSPACE, 4242L, null, "triage",
+				"MANUAL", json("{\"issueNumber\":" + issueNumber + "}"), "gpt-test", at);
+		runs.save(AgentRun.queued(start, issueNumber));
+		return runId;
+	}
+
+	@Test
+	void aQueuedRunIsOnRecordAndTheLoopOnlyMovesItToRunning() {
+		Instant queuedAt = PostgresTestConfig.NOW;
+		UUID runId = queue(12, queuedAt);
+		assertThat(runs.findByIdAndWorkspaceId(runId, WORKSPACE)).hasValueSatisfying(run -> {
+			assertThat(run.getStatus()).isEqualTo(RunStatus.QUEUED);
+			assertThat(run.getIssueNumber()).isEqualTo(12);
+		});
+
+		recorder.started(startOf(runId, queuedAt.plusSeconds(3)));
+
+		AgentRun run = runs.findByIdAndWorkspaceId(runId, WORKSPACE).orElseThrow();
+		assertThat(run.getStatus()).isEqualTo(RunStatus.RUNNING);
+		assertThat(run.getStartedAt()).isEqualTo(queuedAt.plusSeconds(3));
+		assertThat(run.getIssueNumber()).as("kept").isEqualTo(12);
+		assertThat(jdbc.queryForObject("select count(*) from agent_run", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	void aQueuedRunThatTheLoopRunsEndsAsCompletedUnderTheSameId() {
+		RunContext context = contextOf(WORKSPACE);
+		runs.save(AgentRun.queued(new AgentRunRecorder.RunStart(context.runId(), WORKSPACE, 4242L, null, "triage",
+				"WEBHOOK", json("{\"issue\":7}"), "scripted", PostgresTestConfig.NOW), 7));
+
+		AgentRunResult result = runCompleted(context);
+
+		assertThat(result).isInstanceOf(AgentRunResult.Completed.class);
+		AgentRun run = runs.findByIdAndWorkspaceId(context.runId(), WORKSPACE).orElseThrow();
+		assertThat(run.getStatus()).isEqualTo(RunStatus.COMPLETED);
+		assertThat(run.getIssueNumber()).isEqualTo(7);
+		assertThat(jdbc.queryForObject("select count(*) from agent_run", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	void theRunInProgressForAnIssueIsFoundNewestFirstAndOnlyWithinTheWindow() {
+		Instant now = PostgresTestConfig.NOW;
+		UUID older = queue(12, now.minusSeconds(120));
+		UUID newer = queue(12, now.minusSeconds(60));
+		queue(13, now.minusSeconds(30));
+		UUID stale = queue(12, now.minus(Duration.ofHours(3)));
+		UUID finished = queue(12, now.minusSeconds(10));
+		AgentRun done = runs.findByIdAndWorkspaceId(finished, WORKSPACE).orElseThrow();
+		done.finish(new AgentRunRecorder.RunFinish(WORKSPACE, now, new AgentRunResult.Failed(
+				FailureReason.STEP_LIMIT, "too long"), 1, new Usage(1, 1, 0), 0));
+		runs.save(done);
+
+		List<AgentRun> found = runs.findInProgressForIssue(WORKSPACE, 4242L, 12, "triage",
+				now.minus(Duration.ofMinutes(15)), PageRequest.of(0, 5));
+
+		assertThat(found).extracting(AgentRun::getId).containsExactly(newer, older).doesNotContain(stale, finished);
+		assertThat(runs.findInProgressForIssue(OTHER_WORKSPACE, 4242L, 12, "triage", now.minus(Duration.ofMinutes(15)),
+				PageRequest.of(0, 5))).isEmpty();
+		assertThat(runs.findInProgressForIssue(WORKSPACE, 4242L, 12, "label-role-suggester",
+				now.minus(Duration.ofMinutes(15)), PageRequest.of(0, 5))).isEmpty();
+	}
+
 	@Test
 	void aCompletedRunIsStoredWithItsTotals() {
 		RunContext context = contextOf(WORKSPACE);
