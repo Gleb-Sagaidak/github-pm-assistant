@@ -2,11 +2,14 @@ package cz.cvut.pmassistant.proposal;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +23,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -53,6 +58,8 @@ class ProposalControllerTest {
 	WorkspaceAccessService access;
 	@MockitoBean
 	ProposalQueries queries;
+	@MockitoBean
+	ProposalDecisionService decisions;
 
 	private static RequestPostProcessor ada() {
 		return oauth2Login().attributes(attributes -> {
@@ -104,6 +111,42 @@ class ProposalControllerTest {
 	}
 
 	@Test
+	void anApprovalIsAcceptedWithTheCommentAndTheSignedInUser() throws Exception {
+		mvc.perform(post("/api/workspaces/{wid}/proposals/{id}/approve", WORKSPACE, PROPOSAL).with(ada()).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"comment\":\"looks right\"}"))
+				.andExpect(status().isAccepted()).andExpect(jsonPath("$.id").value(PROPOSAL.toString()))
+				.andExpect(jsonPath("$.status").value("APPROVED"));
+
+		verify(decisions).approve(REF, ADA, PROPOSAL, "looks right");
+	}
+
+	@Test
+	void aRejectionNeedsNoBodyAndAnswers200() throws Exception {
+		mvc.perform(post("/api/workspaces/{wid}/proposals/{id}/reject", WORKSPACE, PROPOSAL).with(ada()).with(csrf()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+
+		verify(decisions).reject(REF, ADA, PROPOSAL, null);
+	}
+
+	@Test
+	void aCommentThatIsTooLongIsABadRequestAndNothingIsDecided() throws Exception {
+		mvc.perform(post("/api/workspaces/{wid}/proposals/{id}/approve", WORKSPACE, PROPOSAL).with(ada()).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"comment\":\"" + "x".repeat(2001) + "\"}"))
+				.andExpect(status().isBadRequest());
+
+		verify(decisions, never()).approve(any(), any(), any(), any());
+	}
+
+	@Test
+	void aRefusalOfTheServiceIsAnsweredWithItsStatus() throws Exception {
+		doThrow(new ApiException(HttpStatus.CONFLICT, "The proposal is APPROVED")).when(decisions).approve(REF, ADA,
+				PROPOSAL, null);
+
+		mvc.perform(post("/api/workspaces/{wid}/proposals/{id}/approve", WORKSPACE, PROPOSAL).with(ada()).with(csrf()))
+				.andExpect(status().isConflict());
+	}
+
+	@Test
 	void aWorkspaceOfSomeoneElseIsNotFoundAndNothingIsRead() throws Exception {
 		when(access.requireOwned(WORKSPACE, ADA)).thenThrow(ApiException.notFound("Workspace of bob"));
 
@@ -111,6 +154,10 @@ class ProposalControllerTest {
 		mvc.perform(get("/api/workspaces/{wid}/proposals/{id}", WORKSPACE, PROPOSAL).with(ada()))
 				.andExpect(status().isNotFound());
 
+		mvc.perform(post("/api/workspaces/{wid}/proposals/{id}/approve", WORKSPACE, PROPOSAL).with(ada()).with(csrf()))
+				.andExpect(status().isNotFound());
+
 		verify(queries, never()).get(any(), any());
+		verify(decisions, never()).approve(any(), any(), any(), any());
 	}
 }

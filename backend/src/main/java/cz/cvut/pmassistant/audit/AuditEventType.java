@@ -37,5 +37,14 @@ public enum AuditEventType {
 	PROPOSAL_CREATED,
 
 	/** A run found nothing to change: the issue already looks as the agent would have it. */
-	NO_ACTIONS_NEEDED
+	NO_ACTIONS_NEEDED,
+
+	/** A person approved a proposal. */
+	DECISION_APPROVED,
+
+	/** A person rejected a proposal. */
+	DECISION_REJECTED,
+
+	/** A person tried to decide on a proposal and was refused: the role on the repository was not enough. */
+	DECISION_DENIED
 }
