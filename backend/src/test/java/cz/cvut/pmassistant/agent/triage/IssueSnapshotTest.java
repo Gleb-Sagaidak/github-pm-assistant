@@ -1,5 +1,6 @@
 package cz.cvut.pmassistant.agent.triage;
 
+import static cz.cvut.pmassistant.agent.triage.TriageTestSupport.closed;
 import static cz.cvut.pmassistant.agent.triage.TriageTestSupport.issue;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,6 +33,32 @@ class IssueSnapshotTest {
 		assertThat(IssueSnapshot.from(issue(12, "Crash!", "Body", List.of("bug"), List.of("alice"), 0))).isNotEqualTo(base);
 		assertThat(IssueSnapshot.from(issue(12, "Crash", "Body", List.of(), List.of("alice"), 0))).isNotEqualTo(base);
 		assertThat(IssueSnapshot.from(issue(12, "Crash", "Body", List.of("bug"), List.of(), 0))).isNotEqualTo(base);
+	}
+
+	@Test
+	void theHashIsTheSameForTheSameStateAndIgnoresTheOrderOfLabelsAndComments() {
+		IssueSnapshot one = IssueSnapshot.from(issue(12, "Crash", "Body", List.of("bug", "area: backend"),
+				List.of("bob", "alice"), 0));
+		IssueSnapshot other = IssueSnapshot.from(issue(12, "Crash", "Body", List.of("area: backend", "bug"),
+				List.of("alice", "bob"), 25));
+
+		assertThat(one.hash()).isEqualTo(other.hash()).matches("[0-9a-f]{64}");
+	}
+
+	@Test
+	void theHashChangesWithTheTitleTheBodyTheLabelsTheAssigneesAndTheState() {
+		IssueSnapshot base = IssueSnapshot.from(issue(12, "Crash", "Body", List.of("bug"), List.of("alice"), 0));
+
+		assertThat(IssueSnapshot.from(issue(12, "Crash!", "Body", List.of("bug"), List.of("alice"), 0)).hash())
+				.isNotEqualTo(base.hash());
+		assertThat(IssueSnapshot.from(issue(12, "Crash", "Body 2", List.of("bug"), List.of("alice"), 0)).hash())
+				.isNotEqualTo(base.hash());
+		assertThat(IssueSnapshot.from(issue(12, "Crash", "Body", List.of("bug", "feature"), List.of("alice"), 0)).hash())
+				.isNotEqualTo(base.hash());
+		assertThat(IssueSnapshot.from(issue(12, "Crash", "Body", List.of("bug"), List.of(), 0)).hash())
+				.isNotEqualTo(base.hash());
+		assertThat(IssueSnapshot.from(closed(issue(12, "Crash", "Body", List.of("bug"), List.of("alice"), 0))).hash())
+				.isNotEqualTo(base.hash());
 	}
 
 	@Test

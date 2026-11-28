@@ -12,10 +12,14 @@ import cz.cvut.pmassistant.agent.AgentDefinition;
 import cz.cvut.pmassistant.agent.AgentLoop;
 import cz.cvut.pmassistant.agent.AgentRunRecorder;
 import cz.cvut.pmassistant.agent.AgentRunRequest;
+import cz.cvut.pmassistant.agent.AgentRunResult;
 import cz.cvut.pmassistant.agent.RunContext;
+import cz.cvut.pmassistant.agent.triage.IssueSnapshot;
 import cz.cvut.pmassistant.agent.triage.TriageAgentFactory;
 import cz.cvut.pmassistant.agent.triage.TriagePromptBuilder;
+import cz.cvut.pmassistant.agent.triage.TriageResult;
 import cz.cvut.pmassistant.agent.triage.TriageTarget;
+import cz.cvut.pmassistant.proposal.ProposalService;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.labels.LabelSnapshot;
 
@@ -24,6 +28,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * The part of a triage run that happens on a worker thread: build the agent for the repository's labels and run
  * the loop. The run was queued by {@link AgentRunService}; the loop moves it to running and records everything.
+ * A run that completes becomes a proposal.
  */
 @Component
 public class TriageRunner {
@@ -33,18 +38,25 @@ public class TriageRunner {
 	private final TriageAgentFactory agents;
 	private final AgentLoop loop;
 	private final AgentRunRecorder recorder;
+	private final ProposalService proposals;
 	private final Clock clock;
 
-	TriageRunner(TriageAgentFactory agents, AgentLoop loop, AgentRunRecorder recorder, Clock clock) {
+	TriageRunner(TriageAgentFactory agents, AgentLoop loop, AgentRunRecorder recorder, ProposalService proposals,
+			Clock clock) {
 		this.agents = agents;
 		this.loop = loop;
 		this.recorder = recorder;
+		this.proposals = proposals;
 		this.clock = clock;
 	}
 
-	/** Never throws: a worker thread has nobody to tell, so every failure ends up in the run's record. */
-	public void run(WorkspaceRef workspace, TriageTarget target, LabelSnapshot labels, RunContext context,
-			UUID triggeredBy, JsonNode input) {
+	/**
+	 * Never throws: a worker thread has nobody to tell, so every failure ends up in the run's record.
+	 *
+	 * @param snapshot the issue as it was before the run; the proposal is planned and judged against it
+	 */
+	public void run(WorkspaceRef workspace, TriageTarget target, IssueSnapshot snapshot, LabelSnapshot labels,
+			RunContext context, UUID triggeredBy, JsonNode input) {
 		AgentDefinition agent;
 		try {
 			agent = agents.create(workspace, target, labels);
@@ -59,12 +71,32 @@ public class TriageRunner {
 		AgentRunRequest request = new AgentRunRequest(agent,
 				TriagePromptBuilder.firstMessage(target, LocalDate.now(clock)), "MANUAL", triggeredBy,
 				target.repo().githubRepoId(), input);
+		AgentRunResult result;
 		try {
-			loop.run(request, context);
+			result = loop.run(request, context);
 		}
 		catch (RuntimeException e) {
 			// The loop has recorded the run as failed before rethrowing; only the log is left to do.
 			log.error("The triage run {} failed unexpectedly", context.runId(), e);
+			return;
+		}
+		if (result instanceof AgentRunResult.Completed completed) {
+			propose(workspace, target, snapshot, labels, context, completed);
+		}
+	}
+
+	/**
+	 * The run is over and recorded as completed; what comes of it is a proposal for a person to decide on. A
+	 * failure here is logged and leaves the run as it is: there is no proposal to find, and the run says why.
+	 */
+	private void propose(WorkspaceRef workspace, TriageTarget target, IssueSnapshot snapshot, LabelSnapshot labels,
+			RunContext context, AgentRunResult.Completed completed) {
+		try {
+			proposals.propose(workspace.workspaceId(), TriageAgentFactory.AGENT_NAME, target.repo().githubRepoId(),
+					target.issueNumber(), context.runId(), snapshot, labels, TriageResult.parse(completed.finalArguments()));
+		}
+		catch (RuntimeException e) {
+			log.error("Could not make a proposal from the triage run {}", context.runId(), e);
 		}
 	}
 }

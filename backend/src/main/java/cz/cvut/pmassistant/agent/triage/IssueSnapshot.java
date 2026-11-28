@@ -1,6 +1,10 @@
 package cz.cvut.pmassistant.agent.triage;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 
@@ -8,6 +12,8 @@ import cz.cvut.pmassistant.github.model.Issue;
 import cz.cvut.pmassistant.github.model.IssueState;
 import cz.cvut.pmassistant.github.model.Label;
 import cz.cvut.pmassistant.github.model.User;
+
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The state of an issue that a triage rests on: what it says and how it is labelled and assigned now. It is taken
@@ -18,6 +24,8 @@ import cz.cvut.pmassistant.github.model.User;
  */
 public record IssueSnapshot(String title, String body, IssueState state, List<String> labels,
 		List<String> assignees) {
+
+	private static final JsonMapper MAPPER = JsonMapper.shared();
 
 	private static final Comparator<String> BY_NAME = Comparator.comparing((String name) -> name.toLowerCase(Locale.ROOT))
 			.thenComparing(Comparator.naturalOrder());
@@ -32,6 +40,22 @@ public record IssueSnapshot(String title, String body, IssueState state, List<St
 	public static IssueSnapshot from(Issue issue) {
 		return new IssueSnapshot(issue.title(), issue.body(), issue.state(),
 				issue.labels().stream().map(Label::name).toList(), issue.assignees().stream().map(User::login).toList());
+	}
+
+	/**
+	 * A fingerprint of the snapshot: SHA-256 of its JSON, in lower-case hex. The fields come out in the order of
+	 * the record and the lists are sorted, so equal snapshots have equal hashes. A proposal keeps it, and the
+	 * executor takes the issue's snapshot again before it writes and compares.
+	 */
+	public String hash() {
+		try {
+			byte[] digest = MessageDigest.getInstance("SHA-256")
+					.digest(MAPPER.writeValueAsString(this).getBytes(StandardCharsets.UTF_8));
+			return HexFormat.of().formatHex(digest);
+		}
+		catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException("Every Java platform has SHA-256", e);
+		}
 	}
 
 	/** Whether the issue has this label; GitHub does not tell label names apart by case, and neither does this. */

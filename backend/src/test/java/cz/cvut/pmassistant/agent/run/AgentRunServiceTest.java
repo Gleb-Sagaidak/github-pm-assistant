@@ -47,7 +47,9 @@ import cz.cvut.pmassistant.agent.run.AgentRunService.Started;
 import cz.cvut.pmassistant.agent.triage.TriageAgentFactory;
 import cz.cvut.pmassistant.agent.triage.TriageTestSupport;
 import cz.cvut.pmassistant.api.ApiException;
+import cz.cvut.pmassistant.audit.persistence.AuditEntry;
 import cz.cvut.pmassistant.audit.persistence.AuditEntryRepository;
+import cz.cvut.pmassistant.proposal.ProposalService;
 import cz.cvut.pmassistant.audit.persistence.JpaAuditLog;
 import cz.cvut.pmassistant.config.AppProperties;
 import cz.cvut.pmassistant.github.GitHubClients;
@@ -85,7 +87,7 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ PostgresTestConfig.class, AgentRunServiceTest.Wiring.class, AgentRunService.class, TriageRunner.class,
 		TriageAgentFactory.class, RunQuotaService.class, JpaAuditLog.class, RepositoryLabelService.class,
-		LabelSyncService.class, JpaAgentRunRecorder.class })
+		LabelSyncService.class, JpaAgentRunRecorder.class, ProposalService.class })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AgentRunServiceTest {
 
@@ -231,6 +233,7 @@ class AgentRunServiceTest {
 
 	@AfterEach
 	void cleanTables() {
+		TenantFixtures.cleanProposals(jdbc);
 		jdbc.execute("delete from agent_step");
 		jdbc.execute("delete from agent_run");
 		TenantFixtures.clean(jdbc);
@@ -289,6 +292,12 @@ class AgentRunServiceTest {
 		assertThat(done.getInputTokens()).isEqualTo(100);
 		assertThat(done.getSteps()).isEqualTo(1);
 		assertThat(runCount()).isEqualTo(1);
+		// What the run asked for is now a proposal that waits for a decision, planned against the stored snapshot.
+		assertThat(jdbc.queryForMap("select status, issue_number, github_repo_id from proposal where run_id = ?",
+				started.runId())).containsEntry("status", "PENDING").containsEntry("issue_number", 12)
+				.containsEntry("github_repo_id", 4242L);
+		assertThat(audit.findByWorkspaceIdOrderByIdAsc(workspaceId)).extracting(AuditEntry::getType)
+				.contains("PROPOSAL_CREATED");
 	}
 
 	@Test

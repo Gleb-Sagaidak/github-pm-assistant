@@ -1,9 +1,11 @@
 package cz.cvut.pmassistant.proposal.persistence;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -21,6 +23,16 @@ public interface ProposalRepository extends Repository<Proposal, UUID> {
 	Proposal save(Proposal proposal);
 
 	Optional<Proposal> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
+
+	/** The proposal a run made; a run makes at most one. */
+	Optional<Proposal> findByRunIdAndWorkspaceId(UUID runId, UUID workspaceId);
+
+	/** The workspace's proposals, newest first. */
+	List<Proposal> findByWorkspaceIdOrderByCreatedAtDesc(UUID workspaceId, Pageable pageable);
+
+	/** The workspace's proposals in one status, newest first. */
+	List<Proposal> findByWorkspaceIdAndStatusOrderByCreatedAtDesc(UUID workspaceId, ProposalStatus status,
+			Pageable pageable);
 
 	/** A person's decision: {@code from} becomes {@code to}, and the time of the decision is kept. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)

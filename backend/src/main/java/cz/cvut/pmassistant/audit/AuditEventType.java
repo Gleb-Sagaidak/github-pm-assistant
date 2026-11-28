@@ -31,5 +31,11 @@ public enum AuditEventType {
 	OUTPUT_INVALID,
 
 	/** An external service, the model or GitHub, could not be used. */
-	EXTERNAL_API_ERROR
+	EXTERNAL_API_ERROR,
+
+	/** A run turned into a proposal that waits for a decision. */
+	PROPOSAL_CREATED,
+
+	/** A run found nothing to change: the issue already looks as the agent would have it. */
+	NO_ACTIONS_NEEDED
 }

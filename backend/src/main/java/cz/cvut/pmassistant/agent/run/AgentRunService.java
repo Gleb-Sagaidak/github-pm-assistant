@@ -132,7 +132,7 @@ public class AgentRunService {
 					clock.instant()), issueNumber));
 		}
 		try {
-			executor.execute(() -> runner.run(workspace, target, snapshot, context, user.appUserId(), input));
+			executor.execute(() -> runner.run(workspace, target, issue, snapshot, context, user.appUserId(), input));
 		}
 		catch (RejectedExecutionException e) {
 			recorder.finished(context.runId(), AgentRunRecorder.RunFinish.failedBeforeStart(workspace.workspaceId(),

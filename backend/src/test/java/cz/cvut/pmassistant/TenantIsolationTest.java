@@ -85,10 +85,18 @@ class TenantIsolationTest {
 		jdbc.update("""
 				insert into agent_run (id, workspace_id, agent, trigger_source, status, started_at, model)
 				values (?, ?, 'triage', 'MANUAL', 'COMPLETED', ?, 'm')""", run, workspace, now);
+		// The handlers take the run's id for every {id}, so the proposal of that run has the same id. Its repository is
+		// not in the workspace on purpose: opening it then needs no call to GitHub.
+		jdbc.update("""
+				insert into proposal (id, workspace_id, github_repo_id, run_id, agent, issue_number, status, snapshot,
+				    snapshot_hash, created_at)
+				values (?, ?, 999, ?, 'triage', 1, 'PENDING', '{"title":"Crash"}'::jsonb, 'abc', ?)""", run, workspace,
+				run, now);
 	}
 
 	@AfterEach
 	void clean() {
+		TenantFixtures.cleanProposals(jdbc);
 		jdbc.execute("delete from agent_step");
 		jdbc.execute("delete from agent_run");
 		TenantFixtures.clean(jdbc);

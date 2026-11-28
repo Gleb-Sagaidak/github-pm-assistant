@@ -46,6 +46,14 @@ public final class TenantFixtures {
 		return owner;
 	}
 
+	/** Empties the proposal tables, children first. Proposals reference runs: call before emptying {@code agent_run}. */
+	public static void cleanProposals(JdbcTemplate jdbc) {
+		jdbc.execute("delete from action_result");
+		jdbc.execute("delete from proposed_action");
+		jdbc.execute("delete from decision");
+		jdbc.execute("delete from proposal");
+	}
+
 	/** Empties the tenant tables, children first. Call after {@code agent_run} has been emptied. */
 	public static void clean(JdbcTemplate jdbc) {
 		jdbc.execute("delete from repository_label");

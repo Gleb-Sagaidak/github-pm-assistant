@@ -55,6 +55,7 @@ class AgentRunControllerTest {
 	private static final UUID WORKSPACE = UUID.fromString("00000000-0000-0000-0000-0000000000b1");
 	private static final UUID REPOSITORY = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
 	private static final UUID RUN = UUID.fromString("00000000-0000-0000-0000-0000000000d1");
+	private static final UUID PROPOSAL = UUID.fromString("00000000-0000-0000-0000-0000000000e1");
 	private static final CurrentUser ADA = new CurrentUser(APP_USER, 5001, "ada");
 	private static final String START = "/api/workspaces/{wid}/runs/triage";
 	private static final String SUGGEST = "/api/workspaces/{wid}/repositories/{rid}/labels/suggest-roles";
@@ -129,7 +130,7 @@ class AgentRunControllerTest {
 		JsonMapper json = JsonMapper.shared();
 		when(queries.get(REF, RUN)).thenReturn(new RunView(RUN, "triage", "COMPLETED", 4242L, 12, "gpt-test",
 				Instant.parse("2026-11-25T10:00:00Z"), Instant.parse("2026-11-25T10:00:20Z"), 3, 900, 120, 0, 0,
-				json.readTree("{\"category\":{\"value\":\"bug\"}}"), null,
+				json.readTree("{\"category\":{\"value\":\"bug\"}}"), null, PROPOSAL,
 				List.of(new RunView.StepView(1, "LLM", null, null, null, false, 300, 40, 1200),
 						new RunView.StepView(2, "TOOL", "get_issue", json.readTree("{\"number\":12}"),
 								json.readTree("\"issue text\""), false, null, null, 85))));
@@ -138,6 +139,7 @@ class AgentRunControllerTest {
 				.andExpect(jsonPath("$.status").value("COMPLETED")).andExpect(jsonPath("$.issueNumber").value(12))
 				.andExpect(jsonPath("$.result.category.value").value("bug"))
 				.andExpect(jsonPath("$.failure").doesNotExist())
+				.andExpect(jsonPath("$.proposalId").value(PROPOSAL.toString()))
 				.andExpect(jsonPath("$.steps.length()").value(2))
 				.andExpect(jsonPath("$.steps[1].tool").value("get_issue"))
 				.andExpect(jsonPath("$.inputTokens").value(900));
@@ -147,7 +149,7 @@ class AgentRunControllerTest {
 	void aFailedRunShowsWhyItFailed() throws Exception {
 		when(queries.get(REF, RUN)).thenReturn(new RunView(RUN, "triage", "FAILED", 4242L, 12, "gpt-test",
 				Instant.parse("2026-11-25T10:00:00Z"), Instant.parse("2026-11-25T10:00:20Z"), 2, 500, 60, 0, 0, null,
-				new RunView.Failure("INVALID_FINAL_ANSWER", "The final answer was invalid twice"), List.of()));
+				new RunView.Failure("INVALID_FINAL_ANSWER", "The final answer was invalid twice"), null, List.of()));
 
 		mvc.perform(get("/api/workspaces/{wid}/runs/{id}", WORKSPACE, RUN).with(ada())).andExpect(status().isOk())
 				.andExpect(jsonPath("$.failure.reason").value("INVALID_FINAL_ANSWER"))
