@@ -1,6 +1,6 @@
 package cz.cvut.pmassistant.audit;
 
-/** What kind of thing an audit event records. Stage 4 adds the proposal and execution events. */
+/** What kind of thing an audit event records. Stage 4 adds the run, proposal and execution events. */
 public enum AuditEventType {
 
 	/** A team lead created a workspace. */
@@ -13,5 +13,23 @@ public enum AuditEventType {
 	RUN_REJECTED,
 
 	/** A model suggested roles for the labels of a repository; the team lead still has to confirm them. */
-	LABEL_ROLES_SUGGESTED
+	LABEL_ROLES_SUGGESTED,
+
+	/** The loop of an agent run began. */
+	RUN_STARTED,
+
+	/** A run ended with a valid answer. */
+	RUN_COMPLETED,
+
+	/** A run ended without one: a limit, an invalid answer, an unreachable model or a bug. */
+	RUN_FAILED,
+
+	/** The agent called a tool; the full result is kept with the steps of the run. */
+	TOOL_CALLED,
+
+	/** The final answer of an agent was rejected by the schema or the domain check. */
+	OUTPUT_INVALID,
+
+	/** An external service, the model or GitHub, could not be used. */
+	EXTERNAL_API_ERROR
 }

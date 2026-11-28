@@ -36,6 +36,7 @@ import cz.cvut.pmassistant.agent.RunContext;
 import cz.cvut.pmassistant.agent.RunLimits;
 import cz.cvut.pmassistant.agent.Tool;
 import cz.cvut.pmassistant.agent.ToolOutcome;
+import cz.cvut.pmassistant.audit.persistence.JpaAuditLog;
 import cz.cvut.pmassistant.github.RunScopedCache;
 import cz.cvut.pmassistant.llm.fake.ScriptedLlmClient;
 import cz.cvut.pmassistant.llm.model.LlmResponse;
@@ -53,7 +54,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ PostgresTestConfig.class, JpaAgentRunRecorder.class })
+@Import({ PostgresTestConfig.class, JpaAgentRunRecorder.class, JpaAuditLog.class })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AgentRunPersistenceTest {
 

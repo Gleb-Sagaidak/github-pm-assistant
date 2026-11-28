@@ -186,8 +186,10 @@ class SuggestRolesServiceTest {
 		assertThat(run).containsEntry("agent", "label-role-suggester").containsEntry("status", "COMPLETED")
 				.containsEntry("input_tokens", 500).containsEntry("output_tokens", 200)
 				.containsEntry("triggered_by", ada.appUserId());
-		AuditEntry entry = audit.findByWorkspaceIdOrderByIdAsc(workspaceId).get(0);
-		assertThat(entry.getType()).isEqualTo("LABEL_ROLES_SUGGESTED");
+		List<AuditEntry> events = audit.findByWorkspaceIdOrderByIdAsc(workspaceId);
+		assertThat(events).extracting(AuditEntry::getType).as("the run, then what came of it")
+				.containsExactly("RUN_STARTED", "RUN_COMPLETED", "LABEL_ROLES_SUGGESTED");
+		AuditEntry entry = events.get(2);
 		assertThat(entry.getActor()).isEqualTo("ada");
 		assertThat(entry.getRunId()).isEqualTo(result.runId());
 		assertThat(entry.getPayload()).containsEntry("applied", 6);
@@ -260,7 +262,9 @@ class SuggestRolesServiceTest {
 
 		assertThat(stored("bug").getRole()).isNull();
 		assertThat(repos.findByWorkspaceId(workspaceId).get(0).getLabelsConfirmedAt()).as("still confirmed").isNotNull();
-		assertThat(audit.findByWorkspaceIdOrderByIdAsc(workspaceId)).isEmpty();
+		assertThat(audit.findByWorkspaceIdOrderByIdAsc(workspaceId)).extracting(AuditEntry::getType)
+				.as("the failed run is on record, but no roles were suggested")
+				.doesNotContain("LABEL_ROLES_SUGGESTED").endsWith("RUN_FAILED");
 	}
 
 	@Test

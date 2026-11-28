@@ -21,6 +21,25 @@ public interface AgentRunRepository extends Repository<AgentRun, UUID> {
 
 	Optional<AgentRun> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
 
+	/** Whose run it is, for the recorder: the steps of a run arrive with its id only. */
+	interface RunOwner {
+
+		UUID getWorkspaceId();
+
+		Integer getIssueNumber();
+
+		String getAgent();
+	}
+
+	/**
+	 * Only for code that already holds the id of a run it is recording, never for an id from a request: it does
+	 * not look at the workspace.
+	 */
+	@Query("""
+			select r.workspaceId as workspaceId, r.issueNumber as issueNumber, r.agent as agent
+			from AgentRun r where r.id = :id""")
+	Optional<RunOwner> findOwnerById(@Param("id") UUID id);
+
 	/** The workspace's runs, newest first. */
 	List<AgentRun> findByWorkspaceIdOrderByStartedAtDesc(UUID workspaceId, Pageable pageable);
 

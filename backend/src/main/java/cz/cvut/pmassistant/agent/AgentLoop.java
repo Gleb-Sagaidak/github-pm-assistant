@@ -216,6 +216,7 @@ public class AgentLoop {
 			invalidFinalAnswers++;
 			String description = String.join("; ", problems);
 			String message = complaint + description + ". Call the tool again with corrected arguments.";
+			recorder.invalidFinalAnswer(context.runId(), call.arguments(), description);
 			recorder.toolStep(context.runId(), new AgentRunRecorder.ToolStep(++seq, call.name(), call.arguments(),
 					message, true, Duration.ZERO));
 			if (invalidFinalAnswers >= 2) {

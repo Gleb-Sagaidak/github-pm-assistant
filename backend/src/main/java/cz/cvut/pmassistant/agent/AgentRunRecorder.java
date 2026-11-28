@@ -26,6 +26,16 @@ public interface AgentRunRecorder {
 	void finished(UUID runId, RunFinish finish);
 
 	/**
+	 * The model's final answer was rejected, by the schema or by the domain check of the agent. The loop reports it
+	 * apart from the step, which is only an error result for the model; a recorder that keeps an audit trail
+	 * writes down what was wrong and what the model had sent.
+	 *
+	 * @param problems what was wrong, as the model was told
+	 */
+	default void invalidFinalAnswer(UUID runId, JsonNode arguments, String problems) {
+	}
+
+	/**
 	 * @param githubRepoId the repository the run is about, or null for a run over the whole workspace
 	 * @param triggeredBy  the user who started it, or null for a webhook or schedule
 	 * @param input        what the run was asked to do, as structured data; may be null
