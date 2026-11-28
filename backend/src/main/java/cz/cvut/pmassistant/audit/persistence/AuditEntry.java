@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
+import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -16,8 +17,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** A stored audit event. Created once, never changed. */
+/**
+ * A stored audit event. Created once, never changed: the entity is immutable for Hibernate, which therefore never
+ * sends an {@code UPDATE} for it, not even when it believes a JSON payload differs from the stored one.
+ */
 @Entity
+@Immutable
 @Table(name = "audit_event")
 public class AuditEntry {
 

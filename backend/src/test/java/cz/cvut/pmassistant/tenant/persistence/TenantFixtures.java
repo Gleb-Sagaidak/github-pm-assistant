@@ -49,7 +49,8 @@ public final class TenantFixtures {
 	/** Empties the tenant tables, children first. Call after {@code agent_run} has been emptied. */
 	public static void clean(JdbcTemplate jdbc) {
 		jdbc.execute("delete from repository_label");
-		jdbc.execute("delete from audit_event");
+		// Not a delete: the audit log refuses to lose rows, and TRUNCATE is the one operation its trigger leaves open.
+		jdbc.execute("truncate audit_event");
 		jdbc.execute("delete from workspace_repository");
 		jdbc.execute("delete from workspace");
 		jdbc.execute("delete from github_installation");

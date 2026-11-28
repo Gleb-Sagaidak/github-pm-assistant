@@ -1,0 +1,40 @@
+package cz.cvut.pmassistant.proposal.persistence;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+import cz.cvut.pmassistant.proposal.ProposalStatus;
+
+/**
+ * Proposals, always asked for within a workspace (the bare {@link Repository}, as for runs). The status changes
+ * only through the two conditional updates below: each one names the status the proposal must have now, and
+ * answers how many rows it changed, so zero means somebody else got there first.
+ */
+public interface ProposalRepository extends Repository<Proposal, UUID> {
+
+	Proposal save(Proposal proposal);
+
+	Optional<Proposal> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
+
+	/** A person's decision: {@code from} becomes {@code to}, and the time of the decision is kept. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+			update Proposal p set p.status = :to, p.decidedAt = :at
+			where p.id = :id and p.workspaceId = :workspaceId and p.status = :from""")
+	int decide(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId, @Param("from") ProposalStatus from,
+			@Param("to") ProposalStatus to, @Param("at") Instant at);
+
+	/** The end of the execution; {@code appliedAt} is null when the proposal failed. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+			update Proposal p set p.status = :to, p.appliedAt = :appliedAt
+			where p.id = :id and p.workspaceId = :workspaceId and p.status = :from""")
+	int finish(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId, @Param("from") ProposalStatus from,
+			@Param("to") ProposalStatus to, @Param("appliedAt") Instant appliedAt);
+}
