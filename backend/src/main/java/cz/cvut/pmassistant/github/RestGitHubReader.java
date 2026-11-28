@@ -96,7 +96,7 @@ public class RestGitHubReader implements GitHubReader {
 		return http.getAll(repoPath(repo) + "/issues/" + issueNumber + "/sub_issues", IssueLink.class);
 	}
 
-	private static String repoPath(RepoRef repo) {
+	static String repoPath(RepoRef repo) {
 		return repoPath(repo.owner(), repo.name());
 	}
 

@@ -46,5 +46,26 @@ public enum AuditEventType {
 	DECISION_REJECTED,
 
 	/** A person tried to decide on a proposal and was refused: the role on the repository was not enough. */
-	DECISION_DENIED
+	DECISION_DENIED,
+
+	/** One action of an approved proposal was carried out in GitHub. */
+	ACTION_APPLIED,
+
+	/** One action was not needed: the issue already looked as the action wants it. */
+	ACTION_SKIPPED,
+
+	/** One action could not be carried out; the proposal fails with it. */
+	ACTION_FAILED,
+
+	/** An action that had been carried out was taken back because a later one failed. */
+	ACTION_REVERTED,
+
+	/** The issue changed after the agent looked at it, so the approved proposal was not carried out. */
+	PROPOSAL_STALE,
+
+	/** Every action of an approved proposal went through. */
+	PROPOSAL_APPLIED,
+
+	/** An approved proposal could not be carried out, for a reason that has no event of its own. */
+	PROPOSAL_FAILED
 }

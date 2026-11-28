@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import cz.cvut.pmassistant.proposal.ProposalStatus;
 
@@ -35,6 +36,7 @@ public interface ProposalRepository extends Repository<Proposal, UUID> {
 			Pageable pageable);
 
 	/** A person's decision: {@code from} becomes {@code to}, and the time of the decision is kept. */
+	@Transactional
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 			update Proposal p set p.status = :to, p.decidedAt = :at
@@ -43,6 +45,7 @@ public interface ProposalRepository extends Repository<Proposal, UUID> {
 			@Param("to") ProposalStatus to, @Param("at") Instant at);
 
 	/** The end of the execution; {@code appliedAt} is null when the proposal failed. */
+	@Transactional
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""
 			update Proposal p set p.status = :to, p.appliedAt = :appliedAt

@@ -138,7 +138,7 @@ class ProposalDecisionServiceTest {
 		assertThat(event.getActor()).isEqualTo("ada");
 		assertThat(event.getProposalId()).isEqualTo(proposal);
 		assertThat(events.stream(ProposalApproved.class).toList())
-				.containsExactly(new ProposalApproved(proposal, workspaceId));
+				.containsExactly(new ProposalApproved(proposal, workspace));
 	}
 
 	@Test

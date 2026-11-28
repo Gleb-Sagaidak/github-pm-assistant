@@ -18,6 +18,7 @@ import java.security.KeyPairGenerator;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -109,6 +110,29 @@ class GitHubClientsTest {
 				.withHeader("Authorization", equalTo("Bearer ghs_eleven")));
 		github.verify(getRequestedFor(urlPathEqualTo("/repos/cvut-team/pm-assistant/labels"))
 				.withHeader("Authorization", equalTo("Bearer ghs_twenty_two")));
+	}
+
+	@Test
+	void theWriterActsWithItsOwnTokenThatMayWriteIssuesAndTheReaderKeepsTheReadOnlyOne() {
+		// The general stub first: of two stubs that match, WireMock answers with the one added last.
+		stubInstallationToken(11, "ghs_read");
+		stubLabels();
+		github.stubFor(post(urlEqualTo("/app/installations/11/access_tokens"))
+				.withRequestBody(equalToJson("{\"permissions\":{\"issues\":\"write\",\"metadata\":\"read\"}}"))
+				.willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json")
+						.withBody("{\"token\":\"ghs_write\",\"expires_at\":\"2026-11-21T13:00:00Z\"}")));
+		github.stubFor(post(urlEqualTo("/repos/cvut-team/pm-assistant/issues/12/labels")).willReturn(aResponse()
+				.withStatus(200).withHeader("Content-Type", "application/json").withBody("[]")));
+		GitHubClients clients = clients();
+
+		clients.writerFor(11).addLabels(REPO, 12, List.of("bug"));
+		clients.readerFor(11).listLabels(REPO);
+
+		github.verify(postRequestedFor(urlEqualTo("/repos/cvut-team/pm-assistant/issues/12/labels"))
+				.withHeader("Authorization", equalTo("Bearer ghs_write")));
+		github.verify(getRequestedFor(urlPathEqualTo("/repos/cvut-team/pm-assistant/labels"))
+				.withHeader("Authorization", equalTo("Bearer ghs_read")));
+		assertThat(clients.writerFor(11)).isSameAs(clients.writerFor(11));
 	}
 
 	@Test

@@ -3,6 +3,7 @@ package cz.cvut.pmassistant.agent.triage;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
@@ -56,6 +57,30 @@ public record IssueSnapshot(String title, String body, IssueState state, List<St
 		catch (NoSuchAlgorithmException e) {
 			throw new IllegalStateException("Every Java platform has SHA-256", e);
 		}
+	}
+
+	/**
+	 * Which parts of the issue are not the same as in {@code other}: any of {@code title}, {@code body},
+	 * {@code state}, {@code labels} and {@code assignees}. Empty if the snapshots are equal.
+	 */
+	public List<String> differences(IssueSnapshot other) {
+		List<String> differing = new ArrayList<>();
+		if (!title.equals(other.title)) {
+			differing.add("title");
+		}
+		if (!body.equals(other.body)) {
+			differing.add("body");
+		}
+		if (state != other.state) {
+			differing.add("state");
+		}
+		if (!labels.equals(other.labels)) {
+			differing.add("labels");
+		}
+		if (!assignees.equals(other.assignees)) {
+			differing.add("assignees");
+		}
+		return differing;
 	}
 
 	/** Whether the issue has this label; GitHub does not tell label names apart by case, and neither does this. */

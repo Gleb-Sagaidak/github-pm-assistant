@@ -22,6 +22,8 @@ import cz.cvut.pmassistant.github.http.RetryExecutor;
  * <li>{@link #appClient()} acts as the App itself (JWT).</li>
  * <li>{@link #readerFor(long)} and {@link #projectsReaderFor(long)} act as an installation, with a token
  * narrowed to read-only permissions, so even a bug in an agent tool cannot write to GitHub with it.</li>
+ * <li>{@link #writerFor(long)} acts as an installation with a token that may write issues, and is for the
+ * executor of approved proposals only.</li>
  * <li>{@link #userClientFor(BearerTokenSource)} acts as a signed-in user, for onboarding only.</li>
  * </ul>
  * Readers are created once per installation and reused; they all share one HTTP transport.
@@ -30,6 +32,13 @@ public class GitHubClients {
 
 	/** What reading issues needs: issues and the always-granted repository metadata (collaborators, labels). */
 	static final TokenScope ISSUES_READ_SCOPE = TokenScope.ofPermissions(Map.of("issues", "read", "metadata", "read"));
+
+	/**
+	 * What changing labels and assignees of issues needs. The token that carries it is asked for only by the code
+	 * that carries out an approved proposal; everything else works with the read-only one.
+	 */
+	static final TokenScope ISSUES_WRITE_SCOPE = TokenScope
+			.ofPermissions(Map.of("issues", "write", "metadata", "read"));
 
 	/** What reading Projects v2 boards of an organization needs. */
 	static final TokenScope PROJECTS_READ_SCOPE = TokenScope
@@ -43,6 +52,7 @@ public class GitHubClients {
 	private final InstallationTokenProvider tokens;
 	private final GitHubAppClient appClient;
 	private final Map<Long, GitHubReader> readers = new ConcurrentHashMap<>();
+	private final Map<Long, GitHubWriter> writers = new ConcurrentHashMap<>();
 	private final Map<Long, GitHubProjectsReader> projectsReaders = new ConcurrentHashMap<>();
 
 	/**
@@ -68,6 +78,15 @@ public class GitHubClients {
 	public GitHubReader readerFor(long installationId) {
 		return readers.computeIfAbsent(installationId,
 				id -> new RestGitHubReader(http(tokens.tokenSource(id, ISSUES_READ_SCOPE))));
+	}
+
+	/**
+	 * Write access to the issues of one installation, with a token narrowed to that permission. Only
+	 * {@code ActionExecutor} calls this (an architecture test sees to it).
+	 */
+	public GitHubWriter writerFor(long installationId) {
+		return writers.computeIfAbsent(installationId,
+				id -> new RestGitHubWriter(http(tokens.tokenSource(id, ISSUES_WRITE_SCOPE))));
 	}
 
 	/**

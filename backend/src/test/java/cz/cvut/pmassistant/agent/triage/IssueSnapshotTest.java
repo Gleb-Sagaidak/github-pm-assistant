@@ -62,6 +62,16 @@ class IssueSnapshotTest {
 	}
 
 	@Test
+	void theDifferencesNameEveryPartThatIsNotTheSame() {
+		IssueSnapshot base = IssueSnapshot.from(issue(12, "Crash", "Body", List.of("bug"), List.of("alice"), 0));
+
+		assertThat(base.differences(IssueSnapshot.from(issue(12, "Crash", "Body", List.of("bug"), List.of("alice"), 5))))
+				.isEmpty();
+		assertThat(base.differences(IssueSnapshot.from(closed(issue(12, "Crash!", "Body 2", List.of("bug", "x"),
+				List.of(), 0))))).containsExactly("title", "body", "state", "labels", "assignees");
+	}
+
+	@Test
 	void labelsAndPeopleAreFoundIgnoringCaseAndAMissingBodyIsEmpty() {
 		IssueSnapshot snapshot = IssueSnapshot.from(issue(12, "Crash", null, List.of("Bug"), List.of("Alice"), 0));
 

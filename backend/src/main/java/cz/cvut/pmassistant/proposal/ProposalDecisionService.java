@@ -133,7 +133,7 @@ public class ProposalDecisionService {
 				approved ? AuditEventType.DECISION_APPROVED : AuditEventType.DECISION_REJECTED, user.login(),
 				proposal.getRunId(), proposal.getId(), proposal.getIssueNumber(), payload));
 		if (approved) {
-			events.publishEvent(new ProposalApproved(proposal.getId(), workspace.workspaceId()));
+			events.publishEvent(new ProposalApproved(proposal.getId(), workspace));
 		}
 	}
 }
