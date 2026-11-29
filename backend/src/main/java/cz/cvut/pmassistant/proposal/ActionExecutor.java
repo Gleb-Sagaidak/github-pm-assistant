@@ -1,6 +1,9 @@
 package cz.cvut.pmassistant.proposal;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -12,7 +15,9 @@ import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -52,8 +57,14 @@ import tools.jackson.databind.json.JsonMapper;
  * writes is sent;</li>
  * <li>carries out the actions in order. An action that is already true of the issue is skipped. A label that has
  * been deleted from the repository meanwhile fails the action, because GitHub would create it again;</li>
- * <li>stops at the first failure: that action and the proposal are {@code FAILED}.</li>
+ * <li>stops at the first failure and takes back what was already done, newest first (a label added is removed, a
+ * label removed is put back, an assignee added is unassigned), so that no half of a proposal is left on the issue
+ * (NFR6). The proposal is {@code FAILED}.</li>
  * </ol>
+ * GitHub has no transactions, so this is the best there is, and it can fail too: if taking an action back fails,
+ * the proposal says that the issue needs a manual check. Also, a proposal still {@code APPROVED} when the application
+ * starts was cut short by its stop: nobody knows what was applied, so it is failed with the same advice, not retried.
+ * <p>
  * Every action leaves one {@link ActionResult}, unique per action, so executing a proposal twice cannot apply an
  * action twice. The status moves only out of {@code APPROVED}.
  */
@@ -63,6 +74,8 @@ public class ActionExecutor {
 	private static final Logger log = LoggerFactory.getLogger(ActionExecutor.class);
 	private static final JsonMapper JSON = JsonMapper.shared();
 	private static final String ACTOR = "system";
+	/** How old an approval must be at start-up to count as interrupted rather than just made. */
+	private static final Duration INTERRUPTED_AFTER = Duration.ofMinutes(1);
 
 	private final ProposalRepository proposals;
 	private final ProposedActionRepository actions;
@@ -121,6 +134,33 @@ public class ActionExecutor {
 		}
 	}
 
+	/**
+	 * At start-up, proposals still {@code APPROVED} are the ones whose execution the last stop cut short. They are
+	 * not retried, because nobody knows which actions went through: they fail and say that the issue needs a manual
+	 * check. A proposal approved in the last minute is left, in case an approval came in while the application was
+	 * starting.
+	 */
+	@EventListener(ApplicationReadyEvent.class)
+	void onReady() {
+		try {
+			failInterrupted(clock.instant().minus(INTERRUPTED_AFTER));
+		}
+		catch (RuntimeException e) {
+			log.error("Could not look for proposals whose execution was interrupted", e);
+		}
+	}
+
+	/** Fails the proposals approved before {@code approvedBefore} that are still {@code APPROVED}. */
+	void failInterrupted(Instant approvedBefore) {
+		for (Proposal proposal : proposals.findByStatusAndDecidedAtBefore(ProposalStatus.APPROVED, approvedBefore)) {
+			log.warn("The execution of the proposal {} was interrupted", proposal.getId());
+			Map<String, Object> payload = new LinkedHashMap<>();
+			payload.put("reason", "The execution was interrupted when the application stopped");
+			payload.put("manualCheck", true);
+			finish(proposal, ProposalStatus.FAILED, AuditEventType.PROPOSAL_FAILED, payload);
+		}
+	}
+
 	private void carryOut(WorkspaceRef workspace, UUID proposalId) {
 		Proposal proposal = proposals.findByIdAndWorkspaceId(proposalId, workspace.workspaceId()).orElse(null);
 		if (proposal == null || proposal.getStatus() != ProposalStatus.APPROVED) {
@@ -157,41 +197,110 @@ public class ActionExecutor {
 
 		// Only now, with the issue known to be as the agent saw it, is the token that may write asked for.
 		GitHubWriter writer = clients.writerFor(workspace.installationId());
+		List<ProposedAction> applied = new ArrayList<>();
 		for (ProposedAction action : planned) {
-			if (!apply(proposal, repo, writer, current, repositoryLabels, action)) {
-				finishFailed(workspace.workspaceId(), proposalId, proposal, "Action " + action.getSeq() + " failed");
+			Outcome outcome = apply(proposal, repo, writer, current, repositoryLabels, action);
+			if (outcome == Outcome.APPLIED) {
+				applied.add(action);
+			}
+			else if (outcome == Outcome.FAILED) {
+				failAfterTakingBack(proposal, repo, reader, writer, action, applied);
 				return;
 			}
 		}
 		finish(proposal, ProposalStatus.APPLIED, AuditEventType.PROPOSAL_APPLIED, Map.of("actions", planned.size()));
 	}
 
-	/** @return whether the proposal can go on: false after an action that failed */
-	private boolean apply(Proposal proposal, RepoRef repo, GitHubWriter writer, IssueSnapshot current,
+	private enum Outcome {
+		APPLIED, SKIPPED, FAILED
+	}
+
+	private Outcome apply(Proposal proposal, RepoRef repo, GitHubWriter writer, IssueSnapshot current,
 			List<String> repositoryLabels, ProposedAction action) {
 		String value = action.getParams().get("value").asString();
 		if (alreadyTrue(action.getType(), value, current)) {
 			record(proposal, action, value, ActionResult.Status.SKIPPED, "The issue is already as the action wants it",
 					null, AuditEventType.ACTION_SKIPPED);
-			return true;
+			return Outcome.SKIPPED;
 		}
 		if (action.getType() == ActionType.ADD_LABEL && !repositoryLabels.contains(value.toLowerCase(Locale.ROOT))) {
 			record(proposal, action, value, ActionResult.Status.FAILED, "The label no longer exists in the repository",
 					null, AuditEventType.ACTION_FAILED);
-			return false;
+			return Outcome.FAILED;
 		}
 		try {
 			String requestId = write(writer, repo, proposal.getIssueNumber(), action.getType(), value);
 			record(proposal, action, value, ActionResult.Status.APPLIED, null, requestId,
 					AuditEventType.ACTION_APPLIED);
-			return true;
+			return Outcome.APPLIED;
 		}
 		catch (GitHubApiException e) {
 			record(proposal, action, value, ActionResult.Status.FAILED, e.getMessage(), e.requestId(),
 					AuditEventType.ACTION_FAILED);
 			externalError(proposal, e);
+			return Outcome.FAILED;
+		}
+	}
+
+	/** An action failed: takes back the ones done before it and ends the proposal, saying what became of them. */
+	private void failAfterTakingBack(Proposal proposal, RepoRef repo, GitHubReader reader, GitHubWriter writer,
+			ProposedAction failed, List<ProposedAction> applied) {
+		List<Integer> notTakenBack = new ArrayList<>();
+		for (ProposedAction action : applied.reversed()) {
+			if (!takeBack(proposal, repo, reader, writer, action, failed.getSeq())) {
+				notTakenBack.add(action.getSeq());
+			}
+		}
+		Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("reason", "Action " + failed.getSeq() + " failed");
+		payload.put("takenBack", applied.stream().map(ProposedAction::getSeq).filter(seq -> !notTakenBack.contains(seq))
+				.toList());
+		payload.put("notTakenBack", notTakenBack);
+		payload.put("manualCheck", !notTakenBack.isEmpty());
+		finish(proposal, ProposalStatus.FAILED, AuditEventType.PROPOSAL_FAILED, payload);
+	}
+
+	/** @return whether the action was taken back; if not, the issue still carries its change */
+	private boolean takeBack(Proposal proposal, RepoRef repo, GitHubReader reader, GitHubWriter writer,
+			ProposedAction action, int failedSeq) {
+		String value = action.getParams().get("value").asString();
+		try {
+			String requestId = switch (action.getType()) {
+				case ADD_LABEL -> writer.removeLabel(repo, proposal.getIssueNumber(), value);
+				case SET_ASSIGNEE -> writer.removeAssignees(repo, proposal.getIssueNumber(), List.of(value));
+				case REMOVE_LABEL -> putBack(reader, writer, repo, proposal.getIssueNumber(), value);
+			};
+			Map<String, Object> payload = new LinkedHashMap<>();
+			payload.put("seq", action.getSeq());
+			payload.put("type", action.getType().name());
+			payload.put("value", value);
+			payload.put("githubRequestId", requestId);
+			transaction.executeWithoutResult(tx -> {
+				results.findByActionId(action.getId())
+						.orElseThrow(() -> new IllegalStateException("No result for action " + action.getId()))
+						.markReverted("Taken back because action " + failedSeq + " failed");
+				audit.record(event(proposal, AuditEventType.ACTION_REVERTED, payload));
+			});
+			return true;
+		}
+		catch (GitHubApiException e) {
+			externalError(proposal, e);
 			return false;
 		}
+		catch (IllegalStateException e) {
+			log.warn("Action {} of the proposal {} cannot be taken back: {}", action.getSeq(), proposal.getId(),
+					e.getMessage());
+			return false;
+		}
+	}
+
+	/** A label that was removed goes back, unless it has been deleted from the repository: GitHub would create it. */
+	private static String putBack(GitHubReader reader, GitHubWriter writer, RepoRef repo, int issue, String label) {
+		boolean exists = reader.listLabels(repo).stream().anyMatch(known -> known.name().equalsIgnoreCase(label));
+		if (!exists) {
+			throw new IllegalStateException("The label '" + label + "' no longer exists, it cannot be put back");
+		}
+		return writer.addLabels(repo, issue, List.of(label));
 	}
 
 	private static boolean alreadyTrue(ActionType type, String value, IssueSnapshot current) {
@@ -240,8 +349,8 @@ public class ActionExecutor {
 	}
 
 	/**
-	 * Ends a proposal as failed with one event that says why. The proposal may not have been loaded (when the worker
-	 * was missing or a bug got in the way); then the event names it by id alone.
+	 * Ends a proposal as failed with one event that says why. The proposal may not have been loaded yet (when the worker
+	 * was missing or a bug got in the way); it is looked up then, and if it is gone there is nothing to end.
 	 */
 	private void finishFailed(UUID workspaceId, UUID proposalId, Proposal proposal, String reason) {
 		Proposal known = proposal != null ? proposal : proposals.findByIdAndWorkspaceId(proposalId, workspaceId).orElse(null);

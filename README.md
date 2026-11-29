@@ -34,6 +34,8 @@ The LLM is any OpenAI-compatible server (OpenAI itself, or a local one such as O
 * *Setup URL*: `http://localhost:8080/github/setup`. *Request user authorization (OAuth) during installation* must be
   **off**, otherwise GitHub does not use the Setup URL.
 * `GITHUB_APP_SLUG` is the short name of the App (`my-app`), as in `https://github.com/apps/my-app`.
+* *Repository permissions*: **Issues: read and write** (read to triage; write only for carrying out a proposal
+  that a person approved, with a token of its own that nothing else uses), *Metadata: read*.
 
 ## Workspaces and onboarding
 
@@ -114,6 +116,38 @@ To try it against a real model and the test repository, without the web applicat
 It needs the same settings as the other live tests (`LLM_MODEL` and friends, `LIVE_GITHUB_INSTALLATION_ID`,
 `LIVE_GITHUB_REPO`); `LIVE_TRIAGE_ISSUES` lists the issue numbers, `LIVE_TRIAGE_ROLES_FILE` gives the label roles
 (otherwise the model suggests them). It only reads, and prints every step with its tokens and time.
+
+## Proposals, approval and the audit log
+
+A completed triage run becomes a *proposal*: the changes it asks for (labels to add or remove, an assignee), each with
+its reason, planned against the issue as it was when the run began. If the issue already looks as the agent would
+have it, there is no proposal and the audit log says so (`NO_ACTIONS_NEEDED`). Nothing reaches GitHub until a person
+decides.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/workspaces/{wid}/proposals?status=PENDING&page=0` | the proposals of the workspace, newest first |
+| `GET /api/workspaces/{wid}/proposals/{id}` | the actions, the issue as the agent saw it, the issue as it is now (and whether it changed), the decision and the result of each action |
+| `POST /api/workspaces/{wid}/proposals/{id}/approve` | `{"comment": "..."}` is optional; answers `202`, the changes are made in the background |
+| `POST /api/workspaces/{wid}/proposals/{id}/reject` | the same body; answers `200` |
+| `GET /api/workspaces/{wid}/audit?proposalId=&runId=&issue=&type=&from=&to=&page=` | the events of the workspace, oldest first, 50 to a page |
+
+Deciding needs the workspace *and* at least the `triage` role on the repository in GitHub at that moment; a refusal is
+a `403` and is on record (`DECISION_DENIED`). A proposal that is no longer pending answers `409`, so a double click or
+two people deciding at once cannot approve it twice.
+
+Approved proposals are carried out by `ActionExecutor`, the only class that may write to GitHub (an architecture test
+fails the build otherwise). It first reads the issue again: if the title, text, state, labels or assignees differ from
+what the agent saw, the proposal is stale and ends as `FAILED` without a single write. Comments do not count, so a
+new comment does not make a proposal stale. Then it applies the actions in order, skipping any that is already true.
+GitHub has no transactions: if an action fails, the ones done before it are taken back, newest first. If even that
+fails, or the application stopped in the middle of a proposal, the proposal is `FAILED` and its event says that the
+issue needs a manual check.
+
+The audit log is append-only: a database trigger refuses every `UPDATE` and `DELETE` on `audit_event`. A run leaves
+`RUN_STARTED`, a `TOOL_CALLED` for each tool call, `OUTPUT_INVALID` for a rejected answer, and `RUN_COMPLETED` or
+`RUN_FAILED`; a proposal adds `PROPOSAL_CREATED`, `DECISION_APPROVED` or `DECISION_REJECTED`, an `ACTION_*` event for
+each action, and `PROPOSAL_APPLIED`, `PROPOSAL_STALE` or `PROPOSAL_FAILED`.
 
 
 ## Development

@@ -28,6 +28,22 @@ class ArchitectureRulesCanFailTest {
 	}
 
 	@Test
+	void theWriterCallRuleCatchesAClassThatAsksTheClientsForTheWriter() {
+		EvaluationResult result = ArchitectureTest.onlyTheExecutorAsksForTheWriter().evaluate(fixture());
+
+		assertThat(result.hasViolation()).isTrue();
+		assertThat(result.getFailureReport().getDetails()).anyMatch(line -> line.contains("GetsTheWriter"));
+	}
+
+	@Test
+	void theExecutorRuleCatchesAnAgentClassThatKnowsTheExecutor() {
+		EvaluationResult result = ArchitectureTest.agentsDoNotKnowTheExecutor().evaluate(fixture());
+
+		assertThat(result.hasViolation()).isTrue();
+		assertThat(result.getFailureReport().getDetails()).anyMatch(line -> line.contains("CallsTheExecutor"));
+	}
+
+	@Test
 	void theAgentRuleCatchesAnAgentClassThatDependsOnAForbiddenPackage() {
 		EvaluationResult result = ArchitectureTest.noDependencyOn("java.util.logging..").evaluate(fixture());
 

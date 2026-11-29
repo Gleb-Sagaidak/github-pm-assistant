@@ -35,6 +35,12 @@ public interface ProposalRepository extends Repository<Proposal, UUID> {
 	List<Proposal> findByWorkspaceIdAndStatusOrderByCreatedAtDesc(UUID workspaceId, ProposalStatus status,
 			Pageable pageable);
 
+	/**
+	 * Proposals of every workspace in one status that were decided before a moment. For the start-up check of
+	 * interrupted executions only: it is the one lookup that does not name a workspace, because nobody asks.
+	 */
+	List<Proposal> findByStatusAndDecidedAtBefore(ProposalStatus status, Instant decidedBefore);
+
 	/** A person's decision: {@code from} becomes {@code to}, and the time of the decision is kept. */
 	@Transactional
 	@Modifying(flushAutomatically = true, clearAutomatically = true)

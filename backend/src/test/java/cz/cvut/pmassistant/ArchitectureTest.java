@@ -10,6 +10,8 @@ import com.tngtech.archunit.lang.ArchRule;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
 
+import cz.cvut.pmassistant.github.GitHubClients;
+
 /**
  * The structural rules the design depends on: the domain does not know the LLM provider (NFR5), nothing but the
  * executor may write to GitHub (NFR1), and the layers do not reach into each other.
@@ -34,6 +36,25 @@ class ArchitectureTest {
 				.that().resideOutsideOfPackage("cz.cvut.pmassistant.github..")
 				.and().haveSimpleNameNotEndingWith("ActionExecutor")
 				.should().dependOnClassesThat().haveFullyQualifiedName("cz.cvut.pmassistant.github.GitHubWriter")
+				.allowEmptyShould(true);
+	}
+
+	/**
+	 * Naming the write interface is not the only way to reach it: whoever asks the clients for the writer has it. So
+	 * the call is restricted as well, to the executor.
+	 */
+	static ArchRule onlyTheExecutorAsksForTheWriter() {
+		return noClasses()
+				.that().resideOutsideOfPackage("cz.cvut.pmassistant.github..")
+				.and().haveSimpleNameNotEndingWith("ActionExecutor")
+				.should().callMethod(GitHubClients.class, "writerFor", long.class)
+				.allowEmptyShould(true);
+	}
+
+	/** Agents only propose. Carrying a proposal out is the executor's, and nothing in an agent package may reach it. */
+	static ArchRule agentsDoNotKnowTheExecutor() {
+		return noClasses().that().resideInAPackage("..agent..")
+				.should().dependOnClassesThat().haveFullyQualifiedName("cz.cvut.pmassistant.proposal.ActionExecutor")
 				.allowEmptyShould(true);
 	}
 
@@ -107,4 +128,10 @@ class ArchitectureTest {
 
 	@ArchTest
 	static final ArchRule onlyTheExecutorMayWriteToGitHub = onlyTheExecutorWritesToGitHub();
+
+	@ArchTest
+	static final ArchRule onlyTheExecutorMayAskForTheWriter = onlyTheExecutorAsksForTheWriter();
+
+	@ArchTest
+	static final ArchRule noAgentKnowsTheExecutor = agentsDoNotKnowTheExecutor();
 }

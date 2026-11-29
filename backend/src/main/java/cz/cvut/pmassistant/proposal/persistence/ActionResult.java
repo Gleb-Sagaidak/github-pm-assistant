@@ -64,6 +64,12 @@ public class ActionResult {
 		return result;
 	}
 
+	/** The change was taken back: the action stays on record, as applied once and then reverted. */
+	public void markReverted(String detail) {
+		this.status = Status.REVERTED;
+		this.detail = detail;
+	}
+
 	public UUID getId() {
 		return id;
 	}

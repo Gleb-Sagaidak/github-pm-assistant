@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -246,22 +247,97 @@ class ActionExecutorTest {
 		assertThat(events()).containsExactly("ACTION_FAILED", "PROPOSAL_FAILED");
 	}
 
+	private static GitHubApiException failure(String requestId) {
+		return new GitHubApiException.Transient("boom", "POST", "/repos/cvut-team/pm/issues/12", 502, requestId, null);
+	}
+
 	@Test
-	void aFailureOfGitHubStopsTheProposalAndLeavesTheTraceOfTheRequest() {
+	void aFailureOfGitHubStopsTheProposalTakesBackWhatWasDoneAndLeavesTheTraceOfTheRequest() {
 		when(writer.addLabels(REPO, 12, List.of("bug"))).thenReturn("REQ-1");
-		when(writer.removeLabel(REPO, 12, "feature")).thenThrow(new GitHubApiException.Transient("boom", "DELETE",
-				"/repos/cvut-team/pm/issues/12/labels/feature", 502, "REQ-9", null));
+		when(writer.removeLabel(REPO, 12, "feature")).thenThrow(failure("REQ-9"));
 		UUID id = approved(seen(), ActionType.ADD_LABEL, ActionType.REMOVE_LABEL, ActionType.SET_ASSIGNEE);
 
 		executor.execute(workspace, id);
 
 		assertThat(status(id)).isEqualTo(ProposalStatus.FAILED);
 		verify(writer, never()).addAssignees(any(), anyInt(), anyList());
-		assertThat(results(id)).extracting(row -> row.get("status")).containsExactly("APPLIED", "FAILED");
-		assertThat(events()).containsExactly("ACTION_APPLIED", "ACTION_FAILED", "EXTERNAL_API_ERROR",
+		verify(writer).removeLabel(REPO, 12, "bug");
+		assertThat(results(id)).extracting(row -> row.get("status")).containsExactly("REVERTED", "FAILED");
+		assertThat(events()).containsExactly("ACTION_APPLIED", "ACTION_FAILED", "EXTERNAL_API_ERROR", "ACTION_REVERTED",
 				"PROPOSAL_FAILED");
-		assertThat(audit.findByWorkspaceIdOrderByIdAsc(workspaceId).get(2).getPayload()).containsEntry("service", "github")
-				.containsEntry("status", 502).containsEntry("githubRequestId", "REQ-9");
+		List<AuditEntry> chain = audit.findByWorkspaceIdOrderByIdAsc(workspaceId);
+		assertThat(chain.get(2).getPayload()).containsEntry("service", "github").containsEntry("status", 502)
+				.containsEntry("githubRequestId", "REQ-9");
+		assertThat(chain.get(4).getPayload()).containsEntry("manualCheck", false)
+				.containsEntry("takenBack", List.of(1)).containsEntry("notTakenBack", List.of());
+	}
+
+	@Test
+	void whatWasDoneIsTakenBackNewestFirstARemovedLabelIsPutBackAndAnAssigneeIsUnassigned() {
+		when(writer.addLabels(REPO, 12, List.of("high"))).thenThrow(failure("REQ-9"));
+		UUID id = approved(seen(), ActionType.REMOVE_LABEL, ActionType.SET_ASSIGNEE, ActionType.ADD_LABEL);
+
+		executor.execute(workspace, id);
+
+		InOrder order = inOrder(writer);
+		order.verify(writer).removeLabel(REPO, 12, "feature");
+		order.verify(writer).addAssignees(REPO, 12, List.of("alice"));
+		order.verify(writer).addLabels(REPO, 12, List.of("high"));
+		order.verify(writer).removeAssignees(REPO, 12, List.of("alice"));
+		order.verify(writer).addLabels(REPO, 12, List.of("feature"));
+		assertThat(results(id)).extracting(row -> row.get("status")).containsExactly("REVERTED", "REVERTED", "FAILED");
+		assertThat(status(id)).isEqualTo(ProposalStatus.FAILED);
+	}
+
+	@Test
+	void anActionThatCannotBeTakenBackIsLeftOnRecordAndTheProposalAsksForAManualCheck() {
+		when(writer.addLabels(REPO, 12, List.of("bug"))).thenReturn("REQ-1");
+		when(writer.addAssignees(REPO, 12, List.of("alice"))).thenThrow(failure("REQ-8"));
+		when(writer.removeLabel(REPO, 12, "bug")).thenThrow(failure("REQ-9"));
+		UUID id = approved(seen(), ActionType.ADD_LABEL, ActionType.REMOVE_LABEL, ActionType.SET_ASSIGNEE);
+
+		executor.execute(workspace, id);
+
+		assertThat(status(id)).isEqualTo(ProposalStatus.FAILED);
+		assertThat(results(id)).extracting(row -> row.get("status")).containsExactly("APPLIED", "REVERTED", "FAILED");
+		List<AuditEntry> chain = audit.findByWorkspaceIdOrderByIdAsc(workspaceId);
+		assertThat(chain.get(chain.size() - 1).getType()).isEqualTo("PROPOSAL_FAILED");
+		assertThat(chain.get(chain.size() - 1).getPayload()).containsEntry("manualCheck", true)
+				.containsEntry("takenBack", List.of(2)).containsEntry("notTakenBack", List.of(1));
+	}
+
+	@Test
+	void aLabelThatWasDeletedMeanwhileCannotBePutBackAndSoNeedsAManualCheck() {
+		when(writer.addAssignees(REPO, 12, List.of("alice"))).thenThrow(failure("REQ-8"));
+		UUID id = approved(seen(), ActionType.REMOVE_LABEL, ActionType.SET_ASSIGNEE);
+		when(reader.listLabels(REPO)).thenReturn(List.of(label("bug")));
+
+		executor.execute(workspace, id);
+
+		verify(writer, never()).addLabels(any(), anyInt(), anyList());
+		assertThat(results(id)).extracting(row -> row.get("status")).containsExactly("APPLIED", "FAILED");
+		List<AuditEntry> chain = audit.findByWorkspaceIdOrderByIdAsc(workspaceId);
+		assertThat(chain.get(chain.size() - 1).getPayload()).containsEntry("manualCheck", true)
+				.containsEntry("notTakenBack", List.of(1));
+	}
+
+	@Test
+	void aProposalLeftApprovedByAStopIsFailedAtStartUpWithAdviceToCheckByHand() {
+		UUID interrupted = approved(seen(), ActionType.ADD_LABEL);
+		UUID justApproved = approved(seen(), ActionType.ADD_LABEL);
+		UUID pending = proposal(seen(), ProposalStatus.PENDING, ActionType.ADD_LABEL);
+		jdbc.update("update proposal set decided_at = ? where id = ?",
+				Timestamp.from(PostgresTestConfig.NOW.plusSeconds(7200)), justApproved);
+
+		executor.failInterrupted(PostgresTestConfig.NOW.plusSeconds(3600));
+
+		assertThat(status(interrupted)).isEqualTo(ProposalStatus.FAILED);
+		assertThat(status(justApproved)).isEqualTo(ProposalStatus.APPROVED);
+		assertThat(status(pending)).isEqualTo(ProposalStatus.PENDING);
+		assertThat(events()).containsExactly("PROPOSAL_FAILED");
+		assertThat(audit.findByWorkspaceIdOrderByIdAsc(workspaceId).get(0).getPayload()).containsEntry("manualCheck",
+				true);
+		verifyNoInteractions(writer);
 	}
 
 	@Test
