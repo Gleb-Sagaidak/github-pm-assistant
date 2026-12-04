@@ -1,6 +1,6 @@
 package cz.cvut.pmassistant.audit;
 
-/** What kind of thing an audit event records. Stage 4 adds the run, proposal and execution events. */
+/** What kind of thing an audit event records. Stage 4 adds the run, suggestion and execution events. */
 public enum AuditEventType {
 
 	/** A team lead created a workspace. */
@@ -33,39 +33,39 @@ public enum AuditEventType {
 	/** An external service, the model or GitHub, could not be used. */
 	EXTERNAL_API_ERROR,
 
-	/** A run turned into a proposal that waits for a decision. */
-	PROPOSAL_CREATED,
+	/** A run turned into a suggestion that waits for a decision. */
+	SUGGESTION_CREATED,
 
 	/** A run found nothing to change: the issue already looks as the agent would have it. */
 	NO_ACTIONS_NEEDED,
 
-	/** A person approved a proposal. */
+	/** A person approved a suggestion. */
 	DECISION_APPROVED,
 
-	/** A person rejected a proposal. */
+	/** A person rejected a suggestion. */
 	DECISION_REJECTED,
 
-	/** A person tried to decide on a proposal and was refused: the role on the repository was not enough. */
+	/** A person tried to decide on a suggestion and was refused: the role on the repository was not enough. */
 	DECISION_DENIED,
 
-	/** One action of an approved proposal was carried out in GitHub. */
+	/** One action of an approved suggestion was carried out in GitHub. */
 	ACTION_APPLIED,
 
 	/** One action was not needed: the issue already looked as the action wants it. */
 	ACTION_SKIPPED,
 
-	/** One action could not be carried out; the proposal fails with it. */
+	/** One action could not be carried out; the suggestion fails with it. */
 	ACTION_FAILED,
 
 	/** An action that had been carried out was taken back because a later one failed. */
 	ACTION_REVERTED,
 
-	/** The issue changed after the agent looked at it, so the approved proposal was not carried out. */
-	PROPOSAL_STALE,
+	/** The issue changed after the agent looked at it, so the approved suggestion was not carried out. */
+	SUGGESTION_STALE,
 
-	/** Every action of an approved proposal went through. */
-	PROPOSAL_APPLIED,
+	/** Every action of an approved suggestion went through. */
+	SUGGESTION_APPLIED,
 
-	/** An approved proposal could not be carried out, for a reason that has no event of its own. */
-	PROPOSAL_FAILED
+	/** An approved suggestion could not be carried out, for a reason that has no event of its own. */
+	SUGGESTION_FAILED
 }

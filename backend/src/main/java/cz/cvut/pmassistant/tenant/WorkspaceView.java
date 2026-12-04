@@ -13,7 +13,11 @@ import java.util.UUID;
 public record WorkspaceView(UUID id, String name, long installationId, String accountLogin,
 		boolean installationUsable, Integer projectNumber, List<RepositoryView> repositories, Instant createdAt) {
 
-	/** @param labelsConfirmed whether the team lead has confirmed the roles of the repository's labels */
-	public record RepositoryView(long id, String owner, String name, boolean labelsConfirmed) {
+	/**
+	 * @param id              the numeric GitHub id, which runs and suggestions use
+	 * @param repositoryId    our id of the repository in this workspace, which the label endpoints use
+	 * @param labelsConfirmed whether the team lead has confirmed the roles of the repository's labels
+	 */
+	public record RepositoryView(long id, UUID repositoryId, String owner, String name, boolean labelsConfirmed) {
 	}
 }

@@ -95,12 +95,12 @@ class AgentCoreTest {
 	@Test
 	void anAgentOffersItsReadToolsAndThenTheTerminalTool() {
 		AgentDefinition agent = new AgentDefinition("triage", "You triage issues.",
-				List.of(tool("get_issue"), tool("list_labels")), spec("submit_triage_proposal"),
+				List.of(tool("get_issue"), tool("list_labels")), spec("submit_triage_suggestion"),
 				RunLimits.standard());
 
 		assertThat(agent.allSpecs()).extracting(ToolSpec::name)
-				.containsExactly("get_issue", "list_labels", "submit_triage_proposal");
-		assertThat(agent.registry().find("submit_triage_proposal")).isEmpty();
+				.containsExactly("get_issue", "list_labels", "submit_triage_suggestion");
+		assertThat(agent.registry().find("submit_triage_suggestion")).isEmpty();
 	}
 
 	@Test

@@ -19,13 +19,13 @@ import cz.cvut.pmassistant.github.GitHubClients;
 @AnalyzeClasses(packages = "cz.cvut.pmassistant", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
-	/** SDKs and frameworks of language-model providers. Agents and proposals must not touch any of them. */
+	/** SDKs and frameworks of language-model providers. Agents and suggestions must not touch any of them. */
 	static final String[] LLM_PROVIDER_SDKS = { "com.anthropic..", "com.openai..", "com.google.genai..",
 			"com.google.cloud.vertexai..", "com.azure.ai..", "software.amazon.awssdk.services.bedrock..",
 			"dev.langchain4j..", "org.springframework.ai..", "io.github.ollama4j.." };
 
 	static ArchRule noDependencyOn(String... packages) {
-		return noClasses().that().resideInAnyPackage("..agent..", "..proposal..")
+		return noClasses().that().resideInAnyPackage("..agent..", "..suggestion..")
 				.should().dependOnClassesThat().resideInAnyPackage(packages)
 				.allowEmptyShould(true);
 	}
@@ -51,10 +51,10 @@ class ArchitectureTest {
 				.allowEmptyShould(true);
 	}
 
-	/** Agents only propose. Carrying a proposal out is the executor's, and nothing in an agent package may reach it. */
+	/** Agents only suggest. Carrying a suggestion out is the executor's, and nothing in an agent package may reach it. */
 	static ArchRule agentsDoNotKnowTheExecutor() {
 		return noClasses().that().resideInAPackage("..agent..")
-				.should().dependOnClassesThat().haveFullyQualifiedName("cz.cvut.pmassistant.proposal.ActionExecutor")
+				.should().dependOnClassesThat().haveFullyQualifiedName("cz.cvut.pmassistant.suggestion.ActionExecutor")
 				.allowEmptyShould(true);
 	}
 
@@ -84,7 +84,7 @@ class ArchitectureTest {
 
 	@ArchTest
 	static final ArchRule agentsOnlyKnowTheLlmPortNotItsAdapters = noClasses()
-			.that().resideInAnyPackage("..agent..", "..proposal..")
+			.that().resideInAnyPackage("..agent..", "..suggestion..")
 			.should().dependOnClassesThat().resideInAnyPackage("cz.cvut.pmassistant.llm.gateway..")
 			.allowEmptyShould(true);
 
@@ -92,7 +92,7 @@ class ArchitectureTest {
 	static final ArchRule theLlmPackageDoesNotKnowTheRestOfTheApplication = noClasses()
 			.that().resideInAPackage("cz.cvut.pmassistant.llm..")
 			.should().dependOnClassesThat().resideInAnyPackage("cz.cvut.pmassistant.agent..",
-					"cz.cvut.pmassistant.github..", "cz.cvut.pmassistant.proposal..", "cz.cvut.pmassistant.tenant..");
+					"cz.cvut.pmassistant.github..", "cz.cvut.pmassistant.suggestion..", "cz.cvut.pmassistant.tenant..");
 
 	@ArchTest
 	static final ArchRule theLlmModelIsPlainJava = noClasses()
@@ -119,7 +119,7 @@ class ArchitectureTest {
 	static final ArchRule githubClientDoesNotKnowAgentsOrLlm = noClasses()
 			.that().resideInAPackage("cz.cvut.pmassistant.github..")
 			.should().dependOnClassesThat().resideInAnyPackage("cz.cvut.pmassistant.agent..",
-					"cz.cvut.pmassistant.llm..", "cz.cvut.pmassistant.proposal..");
+					"cz.cvut.pmassistant.llm..", "cz.cvut.pmassistant.suggestion..");
 
 	@ArchTest
 	static final ArchRule githubClientDoesNotKnowTenants = noClasses()

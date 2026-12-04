@@ -1,5 +1,6 @@
 package cz.cvut.pmassistant.agent.run;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -50,6 +51,11 @@ class AgentRunController {
 	Accepted triage(WorkspaceRef workspace, @Valid @RequestBody TriageRequest request, CurrentUser user) {
 		AgentRunService.Started started = runs.startTriage(workspace, user, request.repoId(), request.issueNumber());
 		return new Accepted(started.runId(), started.alreadyRunning());
+	}
+
+	@GetMapping("/api/workspaces/{wid}/runs")
+	List<AgentRunQueries.Summary> recent(WorkspaceRef workspace) {
+		return queries.recent(workspace);
 	}
 
 	@GetMapping("/api/workspaces/{wid}/runs/{id}")

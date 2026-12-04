@@ -29,10 +29,10 @@ class AuditController {
 	 * @param page  counting from zero; a page holds {@value AuditQueries#PAGE_SIZE} events
 	 */
 	@GetMapping("/api/workspaces/{wid}/audit")
-	AuditQueries.AuditPage audit(WorkspaceRef workspace, @RequestParam(required = false) UUID proposalId,
+	AuditQueries.AuditPage audit(WorkspaceRef workspace, @RequestParam(required = false) UUID suggestionId,
 			@RequestParam(required = false) UUID runId, @RequestParam(required = false) Integer issue,
 			@RequestParam(required = false) String type, @RequestParam(required = false) Instant from,
 			@RequestParam(required = false) Instant to, @RequestParam(defaultValue = "0") int page) {
-		return queries.search(workspace, new AuditQueries.Filter(proposalId, runId, issue, type, from, to), page);
+		return queries.search(workspace, new AuditQueries.Filter(suggestionId, runId, issue, type, from, to), page);
 	}
 }

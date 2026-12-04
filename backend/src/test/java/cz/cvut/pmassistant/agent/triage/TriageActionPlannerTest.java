@@ -75,7 +75,7 @@ class TriageActionPlannerTest {
 	}
 
 	@Test
-	void whatIsAlreadyThereIsNotProposedAgainAndNamesAreComparedIgnoringCase() {
+	void whatIsAlreadyThereIsNotSuggestedAgainAndNamesAreComparedIgnoringCase() {
 		List<TriageAction> actions = TriageActionPlanner.plan(
 				result("bug", "high", List.of("area: backend"), "alice"),
 				current(List.of("Bug", "HIGH", "Area: Backend"), List.of("Alice")), wordLabels());
@@ -92,7 +92,7 @@ class TriageActionPlannerTest {
 	}
 
 	@Test
-	void anAssigneeIsProposedEvenWhenSomeoneElseHasTheIssueSoThePersonDecides() {
+	void anAssigneeIsSuggestedEvenWhenSomeoneElseHasTheIssueSoThePersonDecides() {
 		List<TriageAction> actions = TriageActionPlanner.plan(result(null, null, List.of(), "alice"),
 				current(List.of(), List.of("bob")), wordLabels());
 

@@ -74,7 +74,7 @@ class TriageSchemaFactoryTest {
 	void theTerminalToolIsStrictAndNamedAsThePromptSays() {
 		ToolSpec tool = TriageSchemaFactory.terminalTool(wordLabels());
 
-		assertThat(tool.name()).isEqualTo("submit_triage_proposal");
+		assertThat(tool.name()).isEqualTo("submit_triage_suggestion");
 		assertThat(tool.strict()).isTrue();
 	}
 

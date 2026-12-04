@@ -97,6 +97,14 @@ class OnboardingControllerTest {
 	}
 
 	@Test
+	void theInstallationsOfTheUserAreListedForTheFirstStep() throws Exception {
+		mvc.perform(get("/api/github/installations").with(oauth2Login())).andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].id").value(11)).andExpect(jsonPath("$[0].accountLogin").value("cvut-team"))
+				.andExpect(jsonPath("$[0].accountType").value("Organization"))
+				.andExpect(jsonPath("$[0].suspended").value(false));
+	}
+
+	@Test
 	void repositoriesAreListedWithTheReasonWhenOneCannotBeChosen() throws Exception {
 		when(onboarding.repositories(userClient, 11)).thenReturn(List.of(
 				new RepositoryChoice(4242, "cvut-team", "free", false, null),

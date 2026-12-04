@@ -20,7 +20,7 @@ import cz.cvut.pmassistant.audit.AuditEventType;
 import cz.cvut.pmassistant.tenant.persistence.TenantFixtures;
 
 /**
- * The trigger of {@code V7__proposals.sql} in a real Postgres (NFR9): an audit event can be added, and no
+ * The trigger of {@code V7__suggestions.sql} in a real Postgres (NFR9): an audit event can be added, and no
  * statement, however it is written, changes or removes one.
  */
 @DataJpaTest

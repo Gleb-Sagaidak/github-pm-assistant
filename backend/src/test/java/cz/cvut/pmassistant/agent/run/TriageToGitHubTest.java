@@ -61,9 +61,9 @@ import cz.cvut.pmassistant.github.model.RepoRef;
 import cz.cvut.pmassistant.llm.fake.ScriptedLlmClient;
 import cz.cvut.pmassistant.llm.model.LlmResponse;
 import cz.cvut.pmassistant.llm.model.Usage;
-import cz.cvut.pmassistant.proposal.ActionExecutor;
-import cz.cvut.pmassistant.proposal.ProposalDecisionService;
-import cz.cvut.pmassistant.proposal.ProposalService;
+import cz.cvut.pmassistant.suggestion.ActionExecutor;
+import cz.cvut.pmassistant.suggestion.SuggestionDecisionService;
+import cz.cvut.pmassistant.suggestion.SuggestionService;
 import cz.cvut.pmassistant.tenant.ApprovalGuard;
 import cz.cvut.pmassistant.tenant.CurrentUser;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
@@ -81,7 +81,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The whole path, from a run to a change in GitHub, in a real Postgres: a scripted model triages an issue, the
- * run becomes a proposal, a person approves it, the executor writes through the real {@code RestGitHubWriter} to a
+ * run becomes a suggestion, a person approves it, the executor writes through the real {@code RestGitHubWriter} to a
  * stubbed GitHub, and the audit log holds every step in order. Reading GitHub is mocked; writing is not, so the
  * requests that leave can be counted.
  * <p>
@@ -93,7 +93,7 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ PostgresTestConfig.class, AgentRunServiceTest.Wiring.class, AgentRunService.class, TriageRunner.class,
 		TriageAgentFactory.class, RunQuotaService.class, JpaAuditLog.class, RepositoryLabelService.class,
-		LabelSyncService.class, JpaAgentRunRecorder.class, ProposalService.class, ProposalDecisionService.class,
+		LabelSyncService.class, JpaAgentRunRecorder.class, SuggestionService.class, SuggestionDecisionService.class,
 		ActionExecutor.class, TriageToGitHubTest.SameThreadWorker.class })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class TriageToGitHubTest {
@@ -102,8 +102,8 @@ class TriageToGitHubTest {
 	@TestConfiguration(proxyBeanMethods = false)
 	static class SameThreadWorker {
 
-		@Bean(name = "proposalExecutor")
-		Executor proposalExecutor() {
+		@Bean(name = "suggestionExecutor")
+		Executor suggestionExecutor() {
 			return Runnable::run;
 		}
 	}
@@ -119,7 +119,7 @@ class TriageToGitHubTest {
 	@Autowired
 	AgentRunService service;
 	@Autowired
-	ProposalDecisionService decisions;
+	SuggestionDecisionService decisions;
 	@Autowired
 	WorkspaceRepoRepository repos;
 	@Autowired
@@ -182,7 +182,7 @@ class TriageToGitHubTest {
 
 	@AfterEach
 	void cleanTables() {
-		TenantFixtures.cleanProposals(jdbc);
+		TenantFixtures.cleanSuggestions(jdbc);
 		jdbc.execute("delete from agent_step");
 		jdbc.execute("delete from agent_run");
 		TenantFixtures.clean(jdbc);
@@ -198,7 +198,7 @@ class TriageToGitHubTest {
 
 	private static LlmResponse answer(String topic) {
 		String topics = topic == null ? "[]" : "[{\"value\": \"%s\", \"justification\": \"As the issue says.\"}]".formatted(topic);
-		return LlmResponse.ofToolCall("s", "submit_triage_proposal", JSON.readTree("""
+		return LlmResponse.ofToolCall("s", "submit_triage_suggestion", JSON.readTree("""
 				{"issue_number": 12,
 				 "category": {"value": "bug", "justification": "It crashes."},
 				 "labels": %s,
@@ -207,12 +207,12 @@ class TriageToGitHubTest {
 				 "evidence_issue_numbers": []}""".formatted(topics)), new Usage(100, 20, 0));
 	}
 
-	private UUID proposalOf(Started started) {
-		return jdbc.queryForObject("select id from proposal where run_id = ?", UUID.class, started.runId());
+	private UUID suggestionOf(Started started) {
+		return jdbc.queryForObject("select id from suggestion where run_id = ?", UUID.class, started.runId());
 	}
 
-	private String statusOf(UUID proposal) {
-		return jdbc.queryForObject("select status from proposal where id = ?", String.class, proposal);
+	private String statusOf(UUID suggestion) {
+		return jdbc.queryForObject("select status from suggestion where id = ?", String.class, suggestion);
 	}
 
 	private List<LoggedRequest> writes() {
@@ -225,16 +225,16 @@ class TriageToGitHubTest {
 	}
 
 	@Test
-	void aRunBecomesAProposalNothingIsWrittenUntilItIsApprovedAndThenOnlyWhatPassedTheChecksIs() {
+	void aRunBecomesASuggestionNothingIsWrittenUntilItIsApprovedAndThenOnlyWhatPassedTheChecksIs() {
 		Started started = service.startTriage(workspace, ada, 4242, 12);
 
-		UUID proposal = proposalOf(started);
-		assertThat(statusOf(proposal)).isEqualTo("PENDING");
-		assertThat(writes()).as("a proposal on its own writes nothing").isEmpty();
+		UUID suggestion = suggestionOf(started);
+		assertThat(statusOf(suggestion)).isEqualTo("PENDING");
+		assertThat(writes()).as("a suggestion on its own writes nothing").isEmpty();
 
-		decisions.approve(workspace, ada, proposal, "checked");
+		decisions.approve(workspace, ada, suggestion, "checked");
 
-		assertThat(statusOf(proposal)).isEqualTo("APPLIED");
+		assertThat(statusOf(suggestion)).isEqualTo("APPLIED");
 		assertThat(writeBodies()).containsExactly("labels {\"labels\":[\"bug\"]}", "labels {\"labels\":[\"high\"]}",
 				"assignees {\"assignees\":[\"attacker\"]}");
 		assertThat(writes()).noneMatch(request -> request.getBodyAsString().contains("wontfix"));
@@ -243,13 +243,13 @@ class TriageToGitHubTest {
 	@Test
 	void everyStepOfThePathIsInTheAuditLogInOrder() {
 		Started started = service.startTriage(workspace, ada, 4242, 12);
-		decisions.approve(workspace, ada, proposalOf(started), "checked");
+		decisions.approve(workspace, ada, suggestionOf(started), "checked");
 
 		List<AuditEntry> chain = audit.findByWorkspaceIdOrderByIdAsc(workspaceId);
 
 		assertThat(chain).extracting(AuditEntry::getType).containsExactly("RUN_STARTED", "OUTPUT_INVALID",
-				"TOOL_CALLED", "RUN_COMPLETED", "PROPOSAL_CREATED", "DECISION_APPROVED", "ACTION_APPLIED",
-				"ACTION_APPLIED", "ACTION_APPLIED", "PROPOSAL_APPLIED");
+				"TOOL_CALLED", "RUN_COMPLETED", "SUGGESTION_CREATED", "DECISION_APPROVED", "ACTION_APPLIED",
+				"ACTION_APPLIED", "ACTION_APPLIED", "SUGGESTION_APPLIED");
 		assertThat(chain).extracting(AuditEntry::getActor).containsExactly("triage", "triage", "triage", "triage",
 				"triage", "ada", "system", "system", "system", "system");
 		assertThat(chain).allSatisfy(event -> assertThat(event.getRunId()).isEqualTo(started.runId()));
@@ -258,22 +258,22 @@ class TriageToGitHubTest {
 	}
 
 	@Test
-	void aRejectedProposalWritesNothing() {
-		UUID proposal = proposalOf(service.startTriage(workspace, ada, 4242, 12));
+	void aRejectedSuggestionWritesNothing() {
+		UUID suggestion = suggestionOf(service.startTriage(workspace, ada, 4242, 12));
 
-		decisions.reject(workspace, ada, proposal, "no");
+		decisions.reject(workspace, ada, suggestion, "no");
 
-		assertThat(statusOf(proposal)).isEqualTo("REJECTED");
+		assertThat(statusOf(suggestion)).isEqualTo("REJECTED");
 		assertThat(writes()).isEmpty();
 	}
 
 	@Test
 	void aSecondApprovalChangesNothingInGitHub() {
-		UUID proposal = proposalOf(service.startTriage(workspace, ada, 4242, 12));
-		decisions.approve(workspace, ada, proposal, null);
+		UUID suggestion = suggestionOf(service.startTriage(workspace, ada, 4242, 12));
+		decisions.approve(workspace, ada, suggestion, null);
 		int written = writes().size();
 
-		assertThatThrownBy(() -> decisions.approve(workspace, ada, proposal, null))
+		assertThatThrownBy(() -> decisions.approve(workspace, ada, suggestion, null))
 				.isInstanceOfSatisfying(ApiException.class,
 						e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
 
@@ -281,16 +281,16 @@ class TriageToGitHubTest {
 	}
 
 	@Test
-	void anIssueThatChangedWhileTheProposalWaitedIsNotWrittenTo() {
-		UUID proposal = proposalOf(service.startTriage(workspace, ada, 4242, 12));
+	void anIssueThatChangedWhileTheSuggestionWaitedIsNotWrittenTo() {
+		UUID suggestion = suggestionOf(service.startTriage(workspace, ada, 4242, 12));
 		when(reader.getIssue(REPO, 12)).thenReturn(TriageTestSupport.issue(12, "Login crashes", HOSTILE_BODY,
 				List.of("wontfix"), List.of("mallory"), 0));
 
-		decisions.approve(workspace, ada, proposal, null);
+		decisions.approve(workspace, ada, suggestion, null);
 
-		assertThat(statusOf(proposal)).isEqualTo("FAILED");
+		assertThat(statusOf(suggestion)).isEqualTo("FAILED");
 		assertThat(writes()).isEmpty();
 		assertThat(audit.findByWorkspaceIdOrderByIdAsc(workspaceId)).extracting(AuditEntry::getType)
-				.endsWith("DECISION_APPROVED", "PROPOSAL_STALE");
+				.endsWith("DECISION_APPROVED", "SUGGESTION_STALE");
 	}
 }

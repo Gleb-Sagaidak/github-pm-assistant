@@ -32,7 +32,7 @@ import cz.cvut.pmassistant.llm.model.Usage;
 import cz.cvut.pmassistant.tenant.labels.LabelRole;
 import cz.cvut.pmassistant.tenant.labels.RoleSuggestion;
 
-/** The model proposes a role for every label; whatever it gets wrong is sent back once, and never stored. */
+/** The model suggests a role for every label; whatever it gets wrong is sent back once, and never stored. */
 class LabelRoleSuggesterTest {
 
 	private static final List<Candidate> LABELS = List.of(

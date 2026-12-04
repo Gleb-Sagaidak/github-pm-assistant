@@ -1,6 +1,6 @@
 package cz.cvut.pmassistant.archfixture.agent;
 
-import cz.cvut.pmassistant.proposal.ActionExecutor;
+import cz.cvut.pmassistant.suggestion.ActionExecutor;
 
 /**
  * Deliberately breaks the rule that an agent knows nothing of the executor, so that {@code ArchitectureTest} can

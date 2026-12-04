@@ -1,6 +1,9 @@
 # Profile test: the datasource is provided by Testcontainers (@ServiceConnection); secrets are dummies.
 # No real values belong here.
 app:
+  # Set here so that a developer's own .env cannot change what the tests see.
+  web:
+    frontend-url: ""
   github:
     app-id: "0"
     app-slug: test-app
@@ -10,3 +13,4 @@ app:
   llm:
     base-url: http://localhost:11434/v1
     model: test-model
+    max-tokens-parameter: max_tokens

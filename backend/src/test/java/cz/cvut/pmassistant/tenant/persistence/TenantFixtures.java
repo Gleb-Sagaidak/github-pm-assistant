@@ -46,12 +46,12 @@ public final class TenantFixtures {
 		return owner;
 	}
 
-	/** Empties the proposal tables, children first. Proposals reference runs: call before emptying {@code agent_run}. */
-	public static void cleanProposals(JdbcTemplate jdbc) {
+	/** Empties the suggestion tables, children first. Suggestions reference runs: call before emptying {@code agent_run}. */
+	public static void cleanSuggestions(JdbcTemplate jdbc) {
 		jdbc.execute("delete from action_result");
-		jdbc.execute("delete from proposed_action");
+		jdbc.execute("delete from suggested_action");
 		jdbc.execute("delete from decision");
-		jdbc.execute("delete from proposal");
+		jdbc.execute("delete from suggestion");
 	}
 
 	/** Empties the tenant tables, children first. Call after {@code agent_run} has been emptied. */

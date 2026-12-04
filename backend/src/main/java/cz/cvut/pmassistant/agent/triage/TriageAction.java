@@ -3,7 +3,7 @@ package cz.cvut.pmassistant.agent.triage;
 import java.util.Objects;
 
 /**
- * One change to an issue that a triage proposes. The proposal stage turns these into actions a person approves
+ * One change to an issue that a triage suggests. The suggestion stage turns these into actions a person approves
  * and an executor applies; nothing here touches GitHub.
  *
  * @param value         a label name, or the login of the assignee

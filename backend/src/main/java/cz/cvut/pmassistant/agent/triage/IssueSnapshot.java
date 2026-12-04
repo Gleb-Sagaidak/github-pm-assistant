@@ -19,9 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The state of an issue that a triage rests on: what it says and how it is labelled and assigned now. It is taken
  * before the run starts and kept with the run, so a later step can tell whether the issue changed while the
- * proposal waited for a decision. The lists are sorted, so two snapshots of the same state are equal.
+ * suggestion waited for a decision. The lists are sorted, so two snapshots of the same state are equal.
  * <p>
- * Comments are not part of it: a new comment is no reason to call a proposal stale.
+ * Comments are not part of it: a new comment is no reason to call a suggestion stale.
  */
 public record IssueSnapshot(String title, String body, IssueState state, List<String> labels,
 		List<String> assignees) {
@@ -45,7 +45,7 @@ public record IssueSnapshot(String title, String body, IssueState state, List<St
 
 	/**
 	 * A fingerprint of the snapshot: SHA-256 of its JSON, in lower-case hex. The fields come out in the order of
-	 * the record and the lists are sorted, so equal snapshots have equal hashes. A proposal keeps it, and the
+	 * the record and the lists are sorted, so equal snapshots have equal hashes. A suggestion keeps it, and the
 	 * executor takes the issue's snapshot again before it writes and compares.
 	 */
 	public String hash() {

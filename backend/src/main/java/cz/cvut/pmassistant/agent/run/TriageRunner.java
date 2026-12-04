@@ -19,7 +19,7 @@ import cz.cvut.pmassistant.agent.triage.TriageAgentFactory;
 import cz.cvut.pmassistant.agent.triage.TriagePromptBuilder;
 import cz.cvut.pmassistant.agent.triage.TriageResult;
 import cz.cvut.pmassistant.agent.triage.TriageTarget;
-import cz.cvut.pmassistant.proposal.ProposalService;
+import cz.cvut.pmassistant.suggestion.SuggestionService;
 import cz.cvut.pmassistant.tenant.WorkspaceRef;
 import cz.cvut.pmassistant.tenant.labels.LabelSnapshot;
 
@@ -28,7 +28,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * The part of a triage run that happens on a worker thread: build the agent for the repository's labels and run
  * the loop. The run was queued by {@link AgentRunService}; the loop moves it to running and records everything.
- * A run that completes becomes a proposal.
+ * A run that completes becomes a suggestion.
  */
 @Component
 public class TriageRunner {
@@ -38,22 +38,22 @@ public class TriageRunner {
 	private final TriageAgentFactory agents;
 	private final AgentLoop loop;
 	private final AgentRunRecorder recorder;
-	private final ProposalService proposals;
+	private final SuggestionService suggestions;
 	private final Clock clock;
 
-	TriageRunner(TriageAgentFactory agents, AgentLoop loop, AgentRunRecorder recorder, ProposalService proposals,
+	TriageRunner(TriageAgentFactory agents, AgentLoop loop, AgentRunRecorder recorder, SuggestionService suggestions,
 			Clock clock) {
 		this.agents = agents;
 		this.loop = loop;
 		this.recorder = recorder;
-		this.proposals = proposals;
+		this.suggestions = suggestions;
 		this.clock = clock;
 	}
 
 	/**
 	 * Never throws: a worker thread has nobody to tell, so every failure ends up in the run's record.
 	 *
-	 * @param snapshot the issue as it was before the run; the proposal is planned and judged against it
+	 * @param snapshot the issue as it was before the run; the suggestion is planned and judged against it
 	 */
 	public void run(WorkspaceRef workspace, TriageTarget target, IssueSnapshot snapshot, LabelSnapshot labels,
 			RunContext context, UUID triggeredBy, JsonNode input) {
@@ -81,22 +81,22 @@ public class TriageRunner {
 			return;
 		}
 		if (result instanceof AgentRunResult.Completed completed) {
-			propose(workspace, target, snapshot, labels, context, completed);
+			suggest(workspace, target, snapshot, labels, context, completed);
 		}
 	}
 
 	/**
-	 * The run is over and recorded as completed; what comes of it is a proposal for a person to decide on. A
-	 * failure here is logged and leaves the run as it is: there is no proposal to find, and the run says why.
+	 * The run is over and recorded as completed; what comes of it is a suggestion for a person to decide on. A
+	 * failure here is logged and leaves the run as it is: there is no suggestion to find, and the run says why.
 	 */
-	private void propose(WorkspaceRef workspace, TriageTarget target, IssueSnapshot snapshot, LabelSnapshot labels,
+	private void suggest(WorkspaceRef workspace, TriageTarget target, IssueSnapshot snapshot, LabelSnapshot labels,
 			RunContext context, AgentRunResult.Completed completed) {
 		try {
-			proposals.propose(workspace.workspaceId(), TriageAgentFactory.AGENT_NAME, target.repo().githubRepoId(),
+			suggestions.suggest(workspace.workspaceId(), TriageAgentFactory.AGENT_NAME, target.repo().githubRepoId(),
 					target.issueNumber(), context.runId(), snapshot, labels, TriageResult.parse(completed.finalArguments()));
 		}
 		catch (RuntimeException e) {
-			log.error("Could not make a proposal from the triage run {}", context.runId(), e);
+			log.error("Could not make a suggestion from the triage run {}", context.runId(), e);
 		}
 	}
 }

@@ -33,7 +33,7 @@ public class AuditQueries {
 	public static final int PAGE_SIZE = 50;
 
 	/** One event as the API shows it. */
-	public record AuditView(long id, Instant occurredAt, String type, String actor, UUID runId, UUID proposalId,
+	public record AuditView(long id, Instant occurredAt, String type, String actor, UUID runId, UUID suggestionId,
 			Integer issueNumber, Map<String, Object> payload) {
 	}
 
@@ -42,7 +42,7 @@ public class AuditQueries {
 	}
 
 	/** What to look for; a null field does not narrow the search. */
-	public record Filter(UUID proposalId, UUID runId, Integer issueNumber, String type, Instant from, Instant to) {
+	public record Filter(UUID suggestionId, UUID runId, Integer issueNumber, String type, Instant from, Instant to) {
 	}
 
 	private final EntityManager entityManager;
@@ -64,8 +64,8 @@ public class AuditQueries {
 
 		List<Predicate> where = new ArrayList<>();
 		where.add(cb.equal(event.get("workspaceId"), workspace.workspaceId()));
-		if (filter.proposalId() != null) {
-			where.add(cb.equal(event.get("proposalId"), filter.proposalId()));
+		if (filter.suggestionId() != null) {
+			where.add(cb.equal(event.get("suggestionId"), filter.suggestionId()));
 		}
 		if (filter.runId() != null) {
 			where.add(cb.equal(event.get("runId"), filter.runId()));
@@ -74,7 +74,7 @@ public class AuditQueries {
 			where.add(cb.equal(event.get("issueNumber"), filter.issueNumber()));
 		}
 		if (type != null) {
-			where.add(cb.equal(event.get("type"), type.name()));
+			where.add(event.get("type").in(type.name(), formerName(type.name())));
 		}
 		if (filter.from() != null) {
 			where.add(cb.greaterThanOrEqualTo(event.<Instant>get("occurredAt"), filter.from()));
@@ -103,7 +103,22 @@ public class AuditQueries {
 	}
 
 	private static AuditView view(AuditEntry entry) {
-		return new AuditView(entry.getId(), entry.getOccurredAt(), entry.getType(), entry.getActor(), entry.getRunId(),
-				entry.getProposalId(), entry.getIssueNumber(), entry.getPayload());
+		return new AuditView(entry.getId(), entry.getOccurredAt(), currentName(entry.getType()), entry.getActor(),
+				entry.getRunId(), entry.getSuggestionId(), entry.getIssueNumber(), entry.getPayload());
+	}
+
+	/*
+	 * Suggestions used to be called proposals, and the log cannot be changed: events written before the rename keep
+	 * their old type. Reading knows both names.
+	 */
+	private static final String PREFIX = "SUGGESTION_";
+	private static final String FORMER_PREFIX = "PROPOSAL_";
+
+	private static String formerName(String type) {
+		return type.startsWith(PREFIX) ? FORMER_PREFIX + type.substring(PREFIX.length()) : type;
+	}
+
+	private static String currentName(String type) {
+		return type.startsWith(FORMER_PREFIX) ? PREFIX + type.substring(FORMER_PREFIX.length()) : type;
 	}
 }

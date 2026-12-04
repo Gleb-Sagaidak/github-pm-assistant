@@ -17,7 +17,7 @@ import cz.cvut.pmassistant.tenant.labels.LabelSnapshot.Entry;
  * topic labels are topic labels of this repository, the assignee is a person who can take the issue, the
  * evidence is real, nothing is listed twice, and every reason is there.
  * <p>
- * A result that fails is not turned into a proposal. The messages are written for the model: it reads them and
+ * A result that fails is not turned into a suggestion. The messages are written for the model: it reads them and
  * may answer once more.
  * <p>
  * Collaborators and issue numbers are fetched only when the result mentions them, and through suppliers, so a

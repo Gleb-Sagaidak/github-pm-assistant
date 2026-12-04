@@ -22,7 +22,7 @@ public final class ListLabelsTool implements Tool {
 			Lists the labels of this repository that you may use, each with its role and its meaning. The role is \
 			CATEGORY (the kind of issue: pick exactly one), PRIORITY (how urgent; listed from most urgent, pick \
 			exactly one) or TOPIC (an area or component: pick any that fit). Call it once before you decide. It \
-			shows only labels you are allowed to propose: other labels of the repository are not for you to set or \
+			shows only labels you are allowed to suggest: other labels of the repository are not for you to set or \
 			remove, and no new label can be created.""", """
 			{"type":"object","properties":{},"additionalProperties":false}""");
 

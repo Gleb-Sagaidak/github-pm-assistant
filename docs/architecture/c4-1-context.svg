@@ -54,7 +54,7 @@
     <text x="380" y="414" font-size="12" fill="#D6E2F0" text-anchor="middle">[Software System]</text>
     <text x="380" y="440" font-size="13" fill="#ffffff" text-anchor="middle">Two LLM agents (triage and progress) read</text>
     <text x="380" y="457" font-size="13" fill="#ffffff" text-anchor="middle">the repository through read-only tools and</text>
-    <text x="380" y="474" font-size="13" fill="#ffffff" text-anchor="middle">propose changes. Only approved actions are</text>
+    <text x="380" y="474" font-size="13" fill="#ffffff" text-anchor="middle">suggest changes. Only approved actions are</text>
     <text x="380" y="491" font-size="13" fill="#ffffff" text-anchor="middle">applied to GitHub and recorded in an audit log.</text>
   </g>
 
@@ -93,7 +93,7 @@
   <g font-size="12.5" fill="#333333">
     <!-- lead -> system -->
     <text x="282" y="294">Starts agents, reviews and</text>
-    <text x="282" y="309">approves proposals, views</text>
+    <text x="282" y="309">approves suggestions, views</text>
     <text x="282" y="324">the audit log</text>
     <text x="282" y="340" font-size="11.5" font-style="italic" fill="#666666">[HTTPS]</text>
 
@@ -120,7 +120,7 @@
     <!-- system -> llm -->
     <text x="392" y="562">Sends prompts, tool definitions</text>
     <text x="392" y="577">and tool results; receives tool</text>
-    <text x="392" y="592">calls and structured proposals</text>
+    <text x="392" y="592">calls and structured suggestions</text>
     <text x="392" y="608" font-size="11.5" font-style="italic" fill="#666666">[HTTPS, JSON]</text>
   </g>
 

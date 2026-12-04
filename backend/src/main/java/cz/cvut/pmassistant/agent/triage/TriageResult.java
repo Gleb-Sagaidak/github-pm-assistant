@@ -8,7 +8,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * What the triage agent proposes for one issue: the arguments of {@code submit_triage_proposal} once they have
+ * What the triage agent suggests for one issue: the arguments of {@code submit_triage_suggestion} once they have
  * passed the schema and the domain check. Every suggestion carries its reason, so the team lead can judge it.
  *
  * @param category               null if the repository has no category labels

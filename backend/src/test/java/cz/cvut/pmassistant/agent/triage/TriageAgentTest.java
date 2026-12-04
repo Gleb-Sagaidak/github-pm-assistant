@@ -71,7 +71,7 @@ class TriageAgentTest {
 	}
 
 	private static LlmResponse submit(String id, String category, String assignee, String evidence) {
-		return calls(call(id, "submit_triage_proposal", """
+		return calls(call(id, "submit_triage_suggestion", """
 				{"issue_number": 12,
 				 "category": {"value": "%s", "justification": "It crashes, like #3."},
 				 "labels": [],
@@ -81,7 +81,7 @@ class TriageAgentTest {
 	}
 
 	@Test
-	void theAgentReadsLooksForSimilarIssuesAndSubmitsAValidProposal() {
+	void theAgentReadsLooksForSimilarIssuesAndSubmitsAValidSuggestion() {
 		ScriptedLlmClient llm = ScriptedLlmClient.of(
 				calls(call("a", "get_issue", "{\"number\":12}"),
 						call("b", "search_similar_issues", "{\"query\":\"login crashes empty password\"}")),
@@ -91,10 +91,10 @@ class TriageAgentTest {
 		AgentRunResult result = run(wordLabels(), llm);
 
 		assertThat(result).isInstanceOf(AgentRunResult.Completed.class);
-		TriageResult proposal = TriageResult.parse(((AgentRunResult.Completed) result).finalArguments());
-		assertThat(proposal.category().value()).isEqualTo("bug");
-		assertThat(proposal.assignee().value()).isEqualTo("alice");
-		assertThat(proposal.evidenceIssueNumbers()).containsExactly(3);
+		TriageResult suggestion = TriageResult.parse(((AgentRunResult.Completed) result).finalArguments());
+		assertThat(suggestion.category().value()).isEqualTo("bug");
+		assertThat(suggestion.assignee().value()).isEqualTo("alice");
+		assertThat(suggestion.evidenceIssueNumbers()).containsExactly(3);
 		assertThat(llm.callCount()).isEqualTo(3);
 		// The tools answered: the model's second request carries their results, one message for the parallel calls.
 		List<ContentPart> answers = llm.requests().get(1).messages().get(2).parts();
@@ -116,7 +116,7 @@ class TriageAgentTest {
 	}
 
 	@Test
-	void aProposalThatNamesAnUnknownPersonIsReturnedToTheModelOnceAndMayBeCorrected() {
+	void aSuggestionThatNamesAnUnknownPersonIsReturnedToTheModelOnceAndMayBeCorrected() {
 		ScriptedLlmClient llm = ScriptedLlmClient.of(
 				submit("a", "bug", "\"mallory\"", "[3]"), submit("b", "bug", "null", "[3]"));
 
@@ -129,7 +129,7 @@ class TriageAgentTest {
 	}
 
 	@Test
-	void anInvalidProposalTwiceFailsTheRunAndGivesNoResult() {
+	void anInvalidSuggestionTwiceFailsTheRunAndGivesNoResult() {
 		ScriptedLlmClient llm = ScriptedLlmClient.of(
 				submit("a", "bug", "\"mallory\"", "[3]"), submit("b", "bug", "\"alice\"", "[3, 77]"));
 
@@ -157,7 +157,7 @@ class TriageAgentTest {
 	@Test
 	void twoRepositoriesWithDifferentLabelsGiveTwoDifferentAgentsFromTheSameCode() {
 		ScriptedLlmClient words = ScriptedLlmClient.of(submit("a", "bug", "null", "[]"));
-		ScriptedLlmClient slashes = ScriptedLlmClient.of(calls(call("a", "submit_triage_proposal", """
+		ScriptedLlmClient slashes = ScriptedLlmClient.of(calls(call("a", "submit_triage_suggestion", """
 				{"issue_number": 12,
 				 "category": {"value": "type/bug", "justification": "A defect."},
 				 "labels": [{"value": "team-api", "justification": "It is the API."}],
@@ -187,7 +187,7 @@ class TriageAgentTest {
 
 		assertThat(llm.lastRequest().tools()).extracting(tool -> tool.name()).containsExactly("get_issue",
 				"search_similar_issues", "get_issue_history", "list_labels", "get_assignee_candidates",
-				"submit_triage_proposal");
+				"submit_triage_suggestion");
 		assertThat(llm.lastRequest().messages().get(0).parts().get(0)).isInstanceOfSatisfying(ContentPart.Text.class,
 				text -> assertThat(text.text()).contains("#12", "cvut-team/pm", "2026-11-25"));
 	}

@@ -31,7 +31,7 @@ import cz.cvut.pmassistant.tenant.labels.LabelSnapshot;
  * give the same prompt and schema, so nothing is lost for prompt caching.
  * <p>
  * The tools get only a {@link GitHubReader}: this agent cannot write to GitHub, its single way to act is the
- * terminal tool, and even that only produces a proposal.
+ * terminal tool, and even that only produces a suggestion.
  */
 @Component
 public class TriageAgentFactory {

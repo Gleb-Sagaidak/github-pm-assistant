@@ -45,7 +45,7 @@ class WorkspaceControllerTest {
 	private static final UUID WORKSPACE = UUID.fromString("00000000-0000-0000-0000-0000000000b1");
 	private static final CurrentUser ADA = new CurrentUser(APP_USER, 5001, "ada");
 	private static final WorkspaceView VIEW = new WorkspaceView(WORKSPACE, "Team A", 11, "cvut-team", true, null,
-			List.of(new WorkspaceView.RepositoryView(4242, "cvut-team", "pm", false)), Instant.EPOCH);
+			List.of(new WorkspaceView.RepositoryView(4242, UUID.fromString("00000000-0000-0000-0000-0000000000c1"), "cvut-team", "pm", false)), Instant.EPOCH);
 	private static final String BODY = """
 			{"name": "Team A", "installationId": 11, "repoIds": [4242]}""";
 

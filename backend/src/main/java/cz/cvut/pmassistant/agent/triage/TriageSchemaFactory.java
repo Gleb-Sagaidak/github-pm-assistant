@@ -12,7 +12,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Builds the terminal tool of the triage agent from the labels of one repository (NFR11). Categories and
- * priorities are an {@code enum} of the repository's own label names, so the model cannot propose a label the
+ * priorities are an {@code enum} of the repository's own label names, so the model cannot suggest a label the
  * repository does not use; a part the repository has no labels for is left out of the schema altogether.
  * <p>
  * Topic labels and assignees are plain strings: an enum of all of them would make the schema large and change
@@ -22,7 +22,7 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public final class TriageSchemaFactory {
 
-	public static final String TOOL_NAME = "submit_triage_proposal";
+	public static final String TOOL_NAME = "submit_triage_suggestion";
 
 	private static final JsonMapper MAPPER = JsonMapper.shared();
 
@@ -31,9 +31,9 @@ public final class TriageSchemaFactory {
 
 	public static ToolSpec terminalTool(LabelSnapshot labels) {
 		return new ToolSpec(TOOL_NAME, """
-				Submit the triage proposal for the issue. Call it exactly once, as your last step, after you have read \
+				Submit the triage suggestion for the issue. Call it exactly once, as your last step, after you have read \
 				the issue and looked at similar issues, the labels and the people who could take it. Nothing is changed \
-				on GitHub by this call: a person reviews the proposal first. Give a short reason for every suggestion. \
+				on GitHub by this call: a person reviews the suggestion first. Give a short reason for every suggestion. \
 				Use only the labels and the people that the tools showed you.""", schema(labels), true);
 	}
 

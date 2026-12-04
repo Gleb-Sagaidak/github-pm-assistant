@@ -13,7 +13,7 @@ You help the team lead of a software team set up an assistant that triages the i
 
 - Look at the name, the description and how often the label is used. A label used by many recent issues is probably part of the team's routine; a label nobody used lately is probably not.
 - When in doubt, choose `IGNORE`. A wrong role makes the assistant change issues in ways the team did not want; a missing role only makes it do less.
-- For a `CATEGORY` or a `PRIORITY` label write a definition: one plain sentence that says when the label applies, in the team's own terms. Use the description of the label if it has a good one. The assistant reads these definitions to decide which label to propose.
+- For a `CATEGORY` or a `PRIORITY` label write a definition: one plain sentence that says when the label applies, in the team's own terms. Use the description of the label if it has a good one. The assistant reads these definitions to decide which label to suggest.
 - Do not give a definition to a `TOPIC` or an `IGNORE` label, and give a rank only to a `PRIORITY` label.
 - Every label in the list needs exactly one entry in your answer, and you may not add labels that are not in the list.
 

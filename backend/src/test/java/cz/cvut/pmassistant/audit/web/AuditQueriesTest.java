@@ -35,7 +35,7 @@ import cz.cvut.pmassistant.tenant.persistence.TenantFixtures;
 class AuditQueriesTest {
 
 	private static final UUID RUN = UUID.fromString("00000000-0000-0000-0000-0000000000d1");
-	private static final UUID PROPOSAL = UUID.fromString("00000000-0000-0000-0000-0000000000e1");
+	private static final UUID SUGGESTION = UUID.fromString("00000000-0000-0000-0000-0000000000e1");
 
 	@Autowired
 	AuditQueries queries;
@@ -55,7 +55,7 @@ class AuditQueriesTest {
 		log.record(new AuditEvent(workspaceId, AuditEventType.RUN_STARTED, "triage", RUN, null, 12, null));
 		log.record(new AuditEvent(workspaceId, AuditEventType.RUN_COMPLETED, "triage", RUN, null, 12,
 				Map.of("steps", 3)));
-		log.record(new AuditEvent(workspaceId, AuditEventType.TOOL_CALLED, "triage", UUID.randomUUID(), PROPOSAL, 13,
+		log.record(new AuditEvent(workspaceId, AuditEventType.TOOL_CALLED, "triage", UUID.randomUUID(), SUGGESTION, 13,
 				null));
 		log.record(new AuditEvent(otherId, AuditEventType.RUN_STARTED, "triage", RUN, null, 12, null));
 	}
@@ -77,7 +77,7 @@ class AuditQueriesTest {
 	@Test
 	void eachFilterNarrowsTheSearch() {
 		assertThat(types(new Filter(null, RUN, null, null, null, null))).containsExactly("RUN_STARTED", "RUN_COMPLETED");
-		assertThat(types(new Filter(PROPOSAL, null, null, null, null, null))).containsExactly("TOOL_CALLED");
+		assertThat(types(new Filter(SUGGESTION, null, null, null, null, null))).containsExactly("TOOL_CALLED");
 		assertThat(types(new Filter(null, null, 13, null, null, null))).containsExactly("TOOL_CALLED");
 		assertThat(types(new Filter(null, null, null, "RUN_COMPLETED", null, null))).containsExactly("RUN_COMPLETED");
 	}
@@ -101,6 +101,17 @@ class AuditQueriesTest {
 
 		assertThat(from).containsExactly(second, noon.plusSeconds(120));
 		assertThat(before).containsExactly(noon);
+	}
+
+	@Test
+	void eventsWrittenUnderTheFormerNameOfASuggestionAreFoundAndShownUnderTheCurrentOne() {
+		jdbc.update("insert into audit_event (workspace_id, type, actor, issue_number) values (?, ?, 'triage', 14)",
+				workspaceId, "PROPOSAL_CREATED");
+		log.record(new AuditEvent(workspaceId, AuditEventType.SUGGESTION_CREATED, "triage", null, null, 15, null));
+
+		assertThat(types(new Filter(null, null, null, "SUGGESTION_CREATED", null, null)))
+				.containsExactly("SUGGESTION_CREATED", "SUGGESTION_CREATED");
+		assertThat(types(new Filter(null, null, 14, null, null, null))).containsExactly("SUGGESTION_CREATED");
 	}
 
 	@Test

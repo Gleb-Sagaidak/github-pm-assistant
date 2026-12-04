@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 /**
  * Remembers GitHub answers for the duration of <em>one agent run</em> and is then thrown away. Tools ask for
  * the same labels, collaborators or issue list many times in a run; a global cache would serve stale data,
- * while this one starts empty so every run begins with fresh data, and the snapshot a proposal was based on is
+ * while this one starts empty so every run begins with fresh data, and the snapshot a suggestion was based on is
  * exactly what the run saw.
  * <p>
  * A loader must not use the same cache itself, and a loader that throws leaves nothing behind.

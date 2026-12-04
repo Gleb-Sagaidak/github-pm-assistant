@@ -23,7 +23,7 @@ import cz.cvut.pmassistant.github.http.RetryExecutor;
  * <li>{@link #readerFor(long)} and {@link #projectsReaderFor(long)} act as an installation, with a token
  * narrowed to read-only permissions, so even a bug in an agent tool cannot write to GitHub with it.</li>
  * <li>{@link #writerFor(long)} acts as an installation with a token that may write issues, and is for the
- * executor of approved proposals only.</li>
+ * executor of approved suggestions only.</li>
  * <li>{@link #userClientFor(BearerTokenSource)} acts as a signed-in user, for onboarding only.</li>
  * </ul>
  * Readers are created once per installation and reused; they all share one HTTP transport.
@@ -35,7 +35,7 @@ public class GitHubClients {
 
 	/**
 	 * What changing labels and assignees of issues needs. The token that carries it is asked for only by the code
-	 * that carries out an approved proposal; everything else works with the read-only one.
+	 * that carries out an approved suggestion; everything else works with the read-only one.
 	 */
 	static final TokenScope ISSUES_WRITE_SCOPE = TokenScope
 			.ofPermissions(Map.of("issues", "write", "metadata", "read"));

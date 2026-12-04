@@ -6,7 +6,7 @@ import cz.cvut.pmassistant.github.http.GitHubApiException;
 import cz.cvut.pmassistant.github.model.RepoRef;
 
 /**
- * Write access to GitHub: the four changes a proposal can make to an issue. Every method returns the id GitHub
+ * Write access to GitHub: the four changes a suggestion can make to an issue. Every method returns the id GitHub
  * gave the request ({@code x-github-request-id}), which the audit log keeps; it is null only if there was none.
  * <p>
  * All of them are safe to repeat: adding what is there, or removing what is not, changes nothing. Each throws

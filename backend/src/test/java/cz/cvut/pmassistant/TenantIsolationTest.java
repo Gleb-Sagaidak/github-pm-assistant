@@ -85,10 +85,10 @@ class TenantIsolationTest {
 		jdbc.update("""
 				insert into agent_run (id, workspace_id, agent, trigger_source, status, started_at, model)
 				values (?, ?, 'triage', 'MANUAL', 'COMPLETED', ?, 'm')""", run, workspace, now);
-		// The handlers take the run's id for every {id}, so the proposal of that run has the same id. Its repository is
+		// The handlers take the run's id for every {id}, so the suggestion of that run has the same id. Its repository is
 		// not in the workspace on purpose: opening it then needs no call to GitHub.
 		jdbc.update("""
-				insert into proposal (id, workspace_id, github_repo_id, run_id, agent, issue_number, status, snapshot,
+				insert into suggestion (id, workspace_id, github_repo_id, run_id, agent, issue_number, status, snapshot,
 				    snapshot_hash, created_at)
 				values (?, ?, 999, ?, 'triage', 1, 'PENDING', '{"title":"Crash"}'::jsonb, 'abc', ?)""", run, workspace,
 				run, now);
@@ -96,7 +96,7 @@ class TenantIsolationTest {
 
 	@AfterEach
 	void clean() {
-		TenantFixtures.cleanProposals(jdbc);
+		TenantFixtures.cleanSuggestions(jdbc);
 		jdbc.execute("delete from agent_step");
 		jdbc.execute("delete from agent_run");
 		TenantFixtures.clean(jdbc);
@@ -169,12 +169,13 @@ class TenantIsolationTest {
 				.andExpect(jsonPath("$.length()").value(0));
 	}
 
+	/** The API answers 401 and does not redirect to GitHub: the web UI decides itself what to show. */
 	@Test
 	void withoutSigningInNothingIsReachable() throws Exception {
 		for (String[] handler : workspaceHandlers()) {
 			mvc.perform(request(HttpMethod.valueOf(handler[0]), handler[1]).with(csrf())
 					.contentType(MediaType.APPLICATION_JSON).content(bodyFor(handler[1])))
-					.andExpect(status().is3xxRedirection());
+					.andExpect(status().isUnauthorized());
 		}
 	}
 }

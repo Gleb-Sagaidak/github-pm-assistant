@@ -1,6 +1,6 @@
 package cz.cvut.pmassistant.agent;
 
-/** Why a run failed. A failed run never produces a proposal. */
+/** Why a run failed. A failed run never produces a suggestion. */
 public enum FailureReason {
 	/** The model declined to answer. */
 	REFUSAL,

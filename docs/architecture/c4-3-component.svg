@@ -46,7 +46,7 @@
     <ellipse cx="1270" cy="664" rx="100" ry="12" fill="#438DD5" stroke="#3C7FC0" stroke-width="1.5"/>
     <text x="1270" y="700" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle">Database</text>
     <text x="1270" y="717" font-size="11" fill="#E3EEF9" text-anchor="middle">[Container: PostgreSQL]</text>
-    <text x="1270" y="738" font-size="12" fill="#ffffff" text-anchor="middle">Proposals, decisions,</text>
+    <text x="1270" y="738" font-size="12" fill="#ffffff" text-anchor="middle">Suggestions, decisions,</text>
     <text x="1270" y="753" font-size="12" fill="#ffffff" text-anchor="middle">append-only audit log.</text>
   </g>
 
@@ -68,7 +68,7 @@
   <g fill="#85BBF0" stroke="#78A8D8" stroke-width="1.5">
     <rect x="420" y="310" width="320" height="110" rx="8"/>  <!-- API Controllers -->
     <rect x="70"  y="480" width="210" height="110" rx="8"/>  <!-- Agent Run Service -->
-    <rect x="610" y="480" width="210" height="110" rx="8"/>  <!-- Proposal Service -->
+    <rect x="610" y="480" width="210" height="110" rx="8"/>  <!-- Suggestion Service -->
     <rect x="880" y="480" width="210" height="110" rx="8"/>  <!-- Audit Log -->
     <rect x="70"  y="650" width="210" height="110" rx="8"/>  <!-- Triage Agent -->
     <rect x="340" y="650" width="210" height="110" rx="8"/>  <!-- Progress Agent -->
@@ -94,11 +94,11 @@
     <text x="175" y="558" font-size="11.5">webhooks and the schedule;</text>
     <text x="175" y="573" font-size="11.5">runs them in the background.</text>
 
-    <!-- Proposal Service -->
-    <text x="715" y="506" font-size="14" font-weight="bold">Proposal Service</text>
+    <!-- Suggestion Service -->
+    <text x="715" y="506" font-size="14" font-weight="bold">Suggestion Service</text>
     <text x="715" y="523" font-size="10.5" fill="#24507E">[Component: Spring service]</text>
     <text x="715" y="543" font-size="11.5">Validates agent output,</text>
-    <text x="715" y="558" font-size="11.5">stores proposals, handles</text>
+    <text x="715" y="558" font-size="11.5">stores suggestions, handles</text>
     <text x="715" y="573" font-size="11.5">approve/reject decisions.</text>
 
     <!-- Audit Log -->
@@ -164,13 +164,13 @@
     <path d="M745,226 L705,306" marker-end="url(#arrow)"/>                      <!-- dev -> api -->
     <path d="M1166,365 L744,365" marker-end="url(#arrow)"/>                     <!-- github -> api -->
     <path d="M450,424 L262,476" marker-end="url(#arrow)"/>                      <!-- api -> runs -->
-    <path d="M680,424 L680,476" marker-end="url(#arrow)"/>                      <!-- api -> proposals -->
+    <path d="M680,424 L680,476" marker-end="url(#arrow)"/>                      <!-- api -> suggestions -->
     <path d="M735,424 L900,476" marker-end="url(#arrow)"/>                      <!-- api -> audit -->
-    <path d="M284,535 L606,535" marker-end="url(#arrow)"/>                      <!-- runs -> proposals -->
-    <path d="M824,535 L876,535" marker-end="url(#arrow)"/>                      <!-- proposals -> audit -->
+    <path d="M284,535 L606,535" marker-end="url(#arrow)"/>                      <!-- runs -> suggestions -->
+    <path d="M824,535 L876,535" marker-end="url(#arrow)"/>                      <!-- suggestions -> audit -->
     <path d="M175,594 L175,646" marker-end="url(#arrow)"/>                      <!-- runs -> triage -->
     <path d="M255,594 L375,646" marker-end="url(#arrow)"/>                      <!-- runs -> progress -->
-    <path d="M715,594 L715,646" marker-end="url(#arrow)"/>                      <!-- proposals -> executor -->
+    <path d="M715,594 L715,646" marker-end="url(#arrow)"/>                      <!-- suggestions -> executor -->
     <path d="M215,764 L245,816" marker-end="url(#arrow)"/>                      <!-- triage -> loop -->
     <path d="M405,764 L375,816" marker-end="url(#arrow)"/>                      <!-- progress -> loop -->
     <path d="M245,934 L210,986" marker-end="url(#arrow)"/>                      <!-- loop -> llm gateway -->
@@ -180,7 +180,7 @@
     <path d="M824,1045 L1395,1045 L1395,365 L1374,365" marker-end="url(#arrow)"/> <!-- github client -> github -->
     <path d="M175,1104 L175,1206" marker-end="url(#arrow)"/>                    <!-- llm gateway -> llm -->
     <path d="M1094,535 L1270,535 L1270,648" marker-end="url(#arrow)"/>          <!-- audit -> db -->
-    <path d="M820,575 L850,575 L850,725 L1166,725" marker-end="url(#arrow)"/>   <!-- proposals -> db -->
+    <path d="M820,575 L850,575 L850,725 L1166,725" marker-end="url(#arrow)"/>   <!-- suggestions -> db -->
   </g>
 
   <!-- Relationship labels -->
@@ -197,18 +197,18 @@
     <text x="955" y="343" text-anchor="middle">Sends webhook events</text>
     <text x="955" y="357" text-anchor="middle" font-size="10.5" font-style="italic" fill="#666666">[Webhooks, HTTPS]</text>
 
-    <!-- api -> runs / proposals / audit -->
+    <!-- api -> runs / suggestions / audit -->
     <text x="330" y="452" text-anchor="end">Starts runs</text>
-    <text x="670" y="444" text-anchor="end">Reads proposals,</text>
+    <text x="670" y="444" text-anchor="end">Reads suggestions,</text>
     <text x="670" y="458" text-anchor="end">sends decisions</text>
     <text x="822" y="446">Queries audit records</text>
 
-    <!-- runs -> proposals, proposals -> audit -->
+    <!-- runs -> suggestions, suggestions -> audit -->
     <text x="445" y="526" text-anchor="middle">Submits run results</text>
     <text x="850" y="513" text-anchor="middle">Writes</text>
     <text x="850" y="526" text-anchor="middle">records</text>
 
-    <!-- runs -> agents, proposals -> executor -->
+    <!-- runs -> agents, suggestions -> executor -->
     <text x="185" y="624">Runs</text>
     <text x="322" y="616">Runs</text>
     <text x="725" y="616">Passes approved</text>
@@ -241,8 +241,8 @@
     <text x="1280" y="590">Appends records</text>
     <text x="1280" y="604" font-size="10.5" font-style="italic" fill="#666666">[JDBC]</text>
 
-    <!-- proposals -> db -->
-    <text x="1010" y="703" text-anchor="middle">Stores proposals</text>
+    <!-- suggestions -> db -->
+    <text x="1010" y="703" text-anchor="middle">Stores suggestions</text>
     <text x="1010" y="717" text-anchor="middle" font-size="10.5" font-style="italic" fill="#666666">[JDBC]</text>
   </g>
 

@@ -16,7 +16,7 @@ import cz.cvut.pmassistant.github.model.RepoRef;
 import cz.cvut.pmassistant.github.model.RepoRole;
 
 /**
- * The second check before a proposal is approved (defense in depth, NFR4): owning the workspace is not enough,
+ * The second check before a suggestion is approved (defense in depth, NFR4): owning the workspace is not enough,
  * the user must also hold at least the {@code triage} role on the repository in GitHub <em>now</em>. Triage is
  * the weakest GitHub role that may change labels and assignees. So a person who was removed from the team on
  * GitHub can no longer approve, even though the workspace is still theirs.

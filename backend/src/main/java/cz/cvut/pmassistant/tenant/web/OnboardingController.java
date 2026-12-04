@@ -31,14 +31,25 @@ class OnboardingController {
 	record InstallUrl(String url) {
 	}
 
+	/** An installation of the App the user can use, with the account it sits on. */
+	record InstallationChoice(long id, String accountLogin, String accountType, boolean suspended) {
+	}
+
 	private final String installUrl;
+	private final String frontendUrl;
 	private final UserGitHubAccess userGitHub;
 	private final InstallationService installations;
 	private final OnboardingService onboarding;
 
-	OnboardingController(@Value("${app.github.app-slug}") String appSlug, UserGitHubAccess userGitHub,
+	/**
+	 * @param frontendUrl where the web UI is served when that is not this application (the Vite server in
+	 *                    development); empty when the application serves it itself
+	 */
+	OnboardingController(@Value("${app.github.app-slug}") String appSlug,
+			@Value("${app.web.frontend-url:}") String frontendUrl, UserGitHubAccess userGitHub,
 			InstallationService installations, OnboardingService onboarding) {
 		this.installUrl = installLink(appSlug);
+		this.frontendUrl = frontendUrl.strip().replaceAll("/+$", "");
 		this.userGitHub = userGitHub;
 		this.installations = installations;
 		this.onboarding = onboarding;
@@ -49,6 +60,15 @@ class OnboardingController {
 		return new InstallUrl(installUrl);
 	}
 
+	/** The installations of the App that the signed-in user can see, for the first step of creating a workspace. */
+	@GetMapping("/api/github/installations")
+	List<InstallationChoice> installations(Authentication authentication) {
+		return userGitHub.clientFor(authentication).listInstallations().stream()
+				.map(installation -> new InstallationChoice(installation.id(), installation.account().login(),
+						installation.account().type(), installation.isSuspended()))
+				.toList();
+	}
+
 	/**
 	 * @param installationId absent when {@code setup_action=request}: an organization owner still has to approve
 	 */
@@ -56,10 +76,10 @@ class OnboardingController {
 	ResponseEntity<Void> setup(@RequestParam(name = "installation_id", required = false) Long installationId,
 			Authentication authentication) {
 		if (installationId == null) {
-			return redirect(CREATE_WORKSPACE_PAGE + "?pending=true");
+			return redirect(frontendUrl + CREATE_WORKSPACE_PAGE + "?pending=true");
 		}
 		installations.acceptFromSetup(installationId, userGitHub.clientFor(authentication).listInstallations());
-		return redirect(CREATE_WORKSPACE_PAGE + "?installation_id=" + installationId);
+		return redirect(frontendUrl + CREATE_WORKSPACE_PAGE + "?installation_id=" + installationId);
 	}
 
 	/** @param installationId the numeric id from GitHub */

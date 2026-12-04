@@ -14,12 +14,12 @@ import tools.jackson.databind.JsonNode;
  * @param result      the final answer of a completed run; null otherwise
  * @param failure     why a failed run failed (the reason and the detail); null otherwise
  * @param modelCalls  how many times the model was called
- * @param proposalId  the proposal this run made, once it exists; null while it is still going, if it failed, or if
- *                    there was nothing to propose
+ * @param suggestionId  the suggestion this run made, once it exists; null while it is still going, if it failed, or if
+ *                    there was nothing to suggest
  */
 public record RunView(UUID id, String agent, String status, Long repoId, Integer issueNumber, String model,
 		Instant startedAt, Instant finishedAt, int modelCalls, int inputTokens, int outputTokens, int cacheReadTokens,
-		int repeatedCalls, JsonNode result, Failure failure, UUID proposalId, List<StepView> steps) {
+		int repeatedCalls, JsonNode result, Failure failure, UUID suggestionId, List<StepView> steps) {
 
 	public record Failure(String reason, String detail) {
 	}

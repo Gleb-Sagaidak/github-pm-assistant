@@ -47,7 +47,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>
  * In order: the repository is the workspace's and its label roles are confirmed; an equal run is not already in
  * progress; the workspace is within its quota; the labels are loaded afresh and frozen; the issue is read and
- * frozen as a snapshot (what the proposal will be judged against later). Then the run is queued and handed to a
+ * frozen as a snapshot (what the suggestion will be judged against later). Then the run is queued and handed to a
  * worker.
  */
 @Service

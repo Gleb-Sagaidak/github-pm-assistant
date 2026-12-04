@@ -58,7 +58,7 @@ import cz.cvut.pmassistant.tenant.labels.RoleSuggestion;
 /**
  * Manual check of the whole triage against a real model and a real repository: it suggests roles for the labels
  * (or reads them from a file), then triages a few issues and prints what the agent did, what it cost and what it
- * proposed. It only reads from GitHub and changes nothing. The numbers it prints are what the evaluation budget
+ * suggested. It only reads from GitHub and changes nothing. The numbers it prints are what the evaluation budget
  * is based on. It is NOT part of the normal build (tag {@code live}); run it with
  *
  * <pre>
@@ -212,9 +212,9 @@ class TriageLiveTest {
 					+ trace.finish.repeatedCalls() + ", " + took + " ms");
 			if (result instanceof AgentRunResult.Completed done) {
 				completed++;
-				TriageResult proposal = TriageResult.parse(done.finalArguments());
-				System.out.println("[live]   proposal: " + done.finalArguments());
-				TriageActionPlanner.plan(proposal, IssueSnapshot.from(issue), snapshot)
+				TriageResult suggestion = TriageResult.parse(done.finalArguments());
+				System.out.println("[live]   suggestion: " + done.finalArguments());
+				TriageActionPlanner.plan(suggestion, IssueSnapshot.from(issue), snapshot)
 						.forEach(action -> System.out.println("[live]   would " + action.type() + " " + action.value()));
 			}
 			else {
@@ -231,7 +231,7 @@ class TriageLiveTest {
 				completed, numbers.size(), (double) steps / numbers.size(), tokens / numbers.size(),
 				millis / 1000.0 / numbers.size());
 		assertThat(internalErrors).as("runs that ended in an unexpected error").isZero();
-		assertThat(completed).as("runs that produced a valid proposal").isGreaterThan(0);
+		assertThat(completed).as("runs that produced a valid suggestion").isGreaterThan(0);
 	}
 
 	/** The roles of the labels: from the file if one is given, otherwise as a model suggests them. */

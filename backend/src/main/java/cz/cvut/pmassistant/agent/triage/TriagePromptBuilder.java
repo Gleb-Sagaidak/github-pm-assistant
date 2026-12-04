@@ -37,7 +37,7 @@ public final class TriagePromptBuilder {
 		section(text, "Priorities (from the most urgent; choose exactly one)", labels.priorities());
 		section(text, "Topics (choose any that fit)", labels.topics());
 		if (text.isEmpty()) {
-			return "The repository has no labels you may propose.";
+			return "The repository has no labels you may suggest.";
 		}
 		return text.toString().stripTrailing();
 	}

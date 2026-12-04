@@ -1,3 +1,9 @@
+server:
+  servlet:
+    session:
+      cookie:
+        same-site: lax                            # the session cookie of the web UI: HttpOnly (default) and Lax
+
 spring:
   application:
     name: pmassistant
@@ -55,6 +61,10 @@ app:
     base-url: ${LLM_BASE_URL:https://api.openai.com/v1}   # any OpenAI-compatible server, e.g. http://localhost:11434/v1
     api-key: ${LLM_API_KEY:}                              # empty for servers that need none
     model: ${LLM_MODEL}
+    # max_completion_tokens for OpenAI's newer models (gpt-5 family, o-series), which reject max_tokens
+    max-tokens-parameter: ${LLM_MAX_TOKENS_PARAMETER:max_tokens}
+  web:
+    frontend-url: ${FRONTEND_URL:}               # only for the Vite dev server; empty when the jar serves the UI
   defaults:                                       # limits of every workspace (the LLM key is shared)
     daily-token-quota: 500000
     max-concurrent-runs: 2

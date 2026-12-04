@@ -201,7 +201,7 @@ public class WorkspaceService {
 	private static WorkspaceView view(Workspace workspace, GitHubInstallation installation,
 			List<WorkspaceRepo> connected) {
 		List<RepositoryView> repositories = connected.stream().map(repo -> new RepositoryView(repo.getGithubRepoId(),
-				repo.getOwner(), repo.getName(), repo.getLabelsConfirmedAt() != null)).toList();
+				repo.getId(), repo.getOwner(), repo.getName(), repo.getLabelsConfirmedAt() != null)).toList();
 		return new WorkspaceView(workspace.getId(), workspace.getName(), installation.getGithubInstallationId(),
 				installation.getAccountLogin(), installation.isUsable(), workspace.getProjectNumber(), repositories,
 				workspace.getCreatedAt());

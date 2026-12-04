@@ -45,8 +45,8 @@ public class AuditEntry {
 	@Column(name = "run_id")
 	private UUID runId;
 
-	@Column(name = "proposal_id")
-	private UUID proposalId;
+	@Column(name = "suggestion_id")
+	private UUID suggestionId;
 
 	@Column(name = "issue_number")
 	private Integer issueNumber;
@@ -65,7 +65,7 @@ public class AuditEntry {
 		entry.type = event.type().name();
 		entry.actor = event.actor();
 		entry.runId = event.runId();
-		entry.proposalId = event.proposalId();
+		entry.suggestionId = event.suggestionId();
 		entry.issueNumber = event.issueNumber();
 		entry.payload = event.payload();
 		return entry;
@@ -95,8 +95,8 @@ public class AuditEntry {
 		return runId;
 	}
 
-	public UUID getProposalId() {
-		return proposalId;
+	public UUID getSuggestionId() {
+		return suggestionId;
 	}
 
 	public Integer getIssueNumber() {
